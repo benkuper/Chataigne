@@ -38,6 +38,9 @@ namespace BinaryData
     extern const char*   DMX_png;
     const int            DMX_pngSize = 1298;
 
+    extern const char*   DMX_Fixtures_png;
+    const int            DMX_Fixtures_pngSize = 3395;
+
     extern const char*   Empty_png;
     const int            Empty_pngSize = 1745;
 
@@ -255,7 +258,7 @@ namespace BinaryData
     const int            tray_icon_pngSize = 3363;
 
     // Number of elements in the namedResourceList and originalFileNames arrays.
-    const int namedResourceListSize = 82;
+    const int namedResourceListSize = 83;
 
     // Points to the start of a list of resource names.
     extern const char* namedResourceList[];

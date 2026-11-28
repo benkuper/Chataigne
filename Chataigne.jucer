@@ -28,6 +28,7 @@
         <FILE id="bpLogo" name="Buttplug.png" compile="0" resource="1" file="Resources/Modules/Buttplug.png"/>
         <FILE id="MPJkAm" name="DLight.png" compile="0" resource="1" file="Resources/Modules/DLight.png"/>
         <FILE id="kdkONp" name="DMX.png" compile="0" resource="1" file="Resources/Modules/DMX.png"/>
+        <FILE id="FxIc01" name="DMX Fixtures.png" compile="0" resource="1" file="Resources/Modules/DMX Fixtures.png"/>
         <FILE id="eqnFj9" name="Empty.png" compile="0" resource="1" file="Resources/Modules/Empty.png"/>
         <FILE id="FmAtA1" name="Firmata.png" compile="0" resource="1" file="Resources/Modules/Firmata.png"/>
         <FILE id="yfJH3x" name="Gamepad.png" compile="0" resource="1" file="Resources/Modules/Gamepad.png"/>
@@ -1120,6 +1121,28 @@
             </GROUP>
             <FILE id="wcRbI2" name="DMXModule.cpp" compile="0" resource="0" file="Source/Module/modules/dmx/DMXModule.cpp"/>
             <FILE id="GosIxq" name="DMXModule.h" compile="0" resource="0" file="Source/Module/modules/dmx/DMXModule.h"/>
+            <GROUP id="{F1X7UR35-0001-4D4D-A111-F1X7URE50001}" name="fixtures">
+              <FILE id="FxDf01" name="FixtureDefinition.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/FixtureDefinition.cpp"/>
+              <FILE id="FxDf02" name="FixtureDefinition.h" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/FixtureDefinition.h"/>
+              <FILE id="FxLb01" name="FixtureLibrary.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/FixtureLibrary.cpp"/>
+              <FILE id="FxLb02" name="FixtureLibrary.h" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/FixtureLibrary.h"/>
+              <FILE id="FxGd01" name="GDTFImporter.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/GDTFImporter.cpp"/>
+              <FILE id="FxGd02" name="GDTFImporter.h" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/GDTFImporter.h"/>
+              <FILE id="FxIt01" name="DMXFixture.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/DMXFixture.cpp"/>
+              <FILE id="FxIt02" name="DMXFixture.h" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/DMXFixture.h"/>
+              <FILE id="FxMd01" name="DMXFixturesModule.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/DMXFixturesModule.cpp"/>
+              <FILE id="FxMd02" name="DMXFixturesModule.h" compile="0" resource="0"
+                    file="Source/Module/modules/dmx/fixtures/DMXFixturesModule.h"/>
+            </GROUP>
           </GROUP>
           <GROUP id="{F6E07A0F-0600-0FCB-C256-D4B83B1E0B0B}" name="generators">
             <GROUP id="{C041203B-F83E-A4BE-0FE7-BF297E2E733A}" name="metronome">
