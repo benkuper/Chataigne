@@ -109,6 +109,11 @@
 #include "modules/dmx/DMXModule.h"
 #include "modules/dmx/commands/DMXCommand.h"
 #include "modules/dmx/ui/DMXModuleUI.h"
+#include "modules/dmx/fixtures/FixtureDefinition.h"
+#include "modules/dmx/fixtures/FixtureLibrary.h"
+#include "modules/dmx/fixtures/GDTFImporter.h"
+#include "modules/dmx/fixtures/DMXFixture.h"
+#include "modules/dmx/fixtures/DMXFixturesModule.h"
 
 #include "modules/generators/metronome/MetronomeModule.h"
 

@@ -14,6 +14,11 @@
 #include "modules/dmx/DMXModule.cpp"
 #include "modules/dmx/commands/DMXCommand.cpp"
 #include "modules/dmx/ui/DMXModuleUI.cpp"
+#include "modules/dmx/fixtures/FixtureDefinition.cpp"
+#include "modules/dmx/fixtures/FixtureLibrary.cpp"
+#include "modules/dmx/fixtures/GDTFImporter.cpp"
+#include "modules/dmx/fixtures/DMXFixture.cpp"
+#include "modules/dmx/fixtures/DMXFixturesModule.cpp"
 #include "modules/generators/metronome/MetronomeModule.cpp"
 #include "modules/generators/signal/SignalModule.cpp"
 

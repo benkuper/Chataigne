@@ -26,6 +26,7 @@ You can check the tutorials to better understand what and how you can use Chatai
     - OSCQuery
     - MIDI
     - DMX (Enttec OpenDMX, Enttec DMXPro, Enttec DMX-MkII, Art-Net, sACN/E1.31)
+    - DMX Fixtures (library / GDTF import / named channels)
     - Serial
     - Firmata (Arduino / StandardFirmata)
     - UDP
