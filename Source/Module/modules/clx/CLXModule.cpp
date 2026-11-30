@@ -82,7 +82,8 @@ CLXModule::DeckValues::DeckValues(int deckNumber) :
 {
 	pitch = addFloatParameter("Pitch", "Track pitch or velocity", 0);
 	position = addFloatParameter("Position", "Playhead position, in seconds", 0);
-	beatPosition = addFloatParameter("Beat Position", "Beatgrid position (beat number.fraction)", 0);
+	beatPosition = addFloatParameter("Beat Position", "Beatgrid position, in beats", 0);
+	barPosition = addFloatParameter("Bar Position", "Beatgrid position, in bars", 0);
 	normalizedPosition = addFloatParameter("Normalized Position", "Playhead position relative to the track length", 0, 0, 1);
 	bpm = addFloatParameter("BPM", "Current BPM of the track", 0, 0);
 	length = addFloatParameter("Length", "Track duration, in seconds", 0, 0);
@@ -251,7 +252,12 @@ void CLXModule::processDeck(const var& data)
 
 	clxSet(d->pitch, data, "Pitch");
 	clxSet(d->position, data, "Position");
-	clxSet(d->beatPosition, data, "Position2");
+	if (data.hasProperty("Position2"))
+	{
+		double bars = data["Position2"];
+		d->barPosition->setValue(bars);
+		d->beatPosition->setValue(bars * 4);
+	}
 	clxSet(d->normalizedPosition, data, "NormalizedPosition");
 	clxSet(d->bpm, data, "BPM");
 	clxSet(d->length, data, "Length");
