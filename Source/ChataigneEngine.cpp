@@ -103,6 +103,7 @@ ChataigneEngine::~ChataigneEngine()
 	ChataigneSequenceManager::deleteInstance();
 	StateManager::deleteInstance();
 	ModuleManager::deleteInstance();
+	KeyboardMouseInput::shutdown();
 
 	MIDIManager::deleteInstance();
 	DMXManager::deleteInstance();

@@ -77,4 +77,12 @@ public:
 
 	static MouseModule* create() { return new MouseModule(); }
 
+private:
+	void applyButtonChange(int button, bool pressed);
+	void applyWheelChange(float delta, bool horizontal);
+	void receivePhysicalInput(const KeyboardMouseInput::Event& event);
+	void resetInput();
+
+	std::unique_ptr<KeyboardMouseInput> physicalInput;
+	std::optional<Point<float>> devicePosition;
 };

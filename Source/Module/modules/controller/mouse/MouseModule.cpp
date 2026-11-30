@@ -60,7 +60,9 @@ MouseModule::MouseModule() :
 	wheelXData = valuesCC.addTrigger("Wheel Data - Horizontal", "Has data been received from the horizontal mouse wheel?");
 	extraButton1 = valuesCC.addBoolParameter("Extra button 1", "Is extra button 1 down ?", false);
 	extraButton2 = valuesCC.addBoolParameter("Extra button 2", "Is extra button 2 down ?", false);
-
+	physicalInput = std::make_unique<KeyboardMouseInput>(moduleParams, *enabled, KeyboardMouseInput::Type::mouse,
+		[this](const KeyboardMouseInput::Event& event) { receivePhysicalInput(event); },
+		[this] { resetInput(); });
 
 #if JUCE_WINDOWS
 	MouseHooker::getInstance()->addListener(this);
@@ -79,11 +81,13 @@ MouseModule::MouseModule() :
 
 MouseModule::~MouseModule()
 {
-
+	clearItem();
 }
 
 void MouseModule::clearItem()
 {
+	physicalInput.reset();
+	stopTimer();
 #if JUCE_WINDOWS
 	if(MouseHooker::getInstanceWithoutCreating() != nullptr) MouseHooker::getInstance()->removeListener(this);
 #else
@@ -175,7 +179,21 @@ void MouseModule::sendButtonEvent(int buttonEvent)
 #if JUCE_WINDOWS
 void MouseModule::mouseButtonChanged(int button, bool pressed)
 {
-	if (!enabled->boolValue()) return;
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
+	applyButtonChange(button, pressed);
+}
+
+void MouseModule::mouseWheelChanged(int wheelDelta, bool horizontal)
+{
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
+
+	// The module uses negative values for scrolling right.
+	applyWheelChange(static_cast<float>(wheelDelta) / WHEEL_DELTA * (horizontal ? -1.0f : 1.0f), horizontal);
+}
+#endif
+
+void MouseModule::applyButtonChange(int button, bool pressed)
+{
 	if (logIncomingData->boolValue()) LOG("Mouse button " << button << " " << (pressed ? "down" : "up")
 		<< " at " << relativePosition->getPoint().toString());
 
@@ -187,13 +205,9 @@ void MouseModule::mouseButtonChanged(int button, bool pressed)
 	else if (button == 4) extraButton2->setValue(pressed);
 }
 
-void MouseModule::mouseWheelChanged(int wheelDelta, bool horizontal)
+void MouseModule::applyWheelChange(float delta, bool horizontal)
 {
-	if (!enabled->boolValue() || wheelDelta == 0) return;
-
-	// Windows reports wheel movement in multiples of WHEEL_DELTA. Horizontal
-	// wheel messages are positive to the right, while the module uses negative.
-	const float delta = (float)wheelDelta / (float)WHEEL_DELTA * (horizontal ? -1.0f : 1.0f);
+	if (delta == 0) return;
 	inActivityTrigger->trigger();
 	if (horizontal)
 	{
@@ -207,10 +221,11 @@ void MouseModule::mouseWheelChanged(int wheelDelta, bool horizontal)
 	}
 	if (logIncomingData->boolValue()) NLOG(niceName, (horizontal ? "Horizontal" : "Vertical") << " wheel delta " << delta);
 }
-#else
+
+#if !JUCE_WINDOWS
 void MouseModule::mouseDown(const MouseEvent& e)
 {
-	if (!enabled->boolValue()) return;
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
 
 	inActivityTrigger->trigger();
 	leftButtonDown->setValue(e.mods.isLeftButtonDown());
@@ -221,7 +236,7 @@ void MouseModule::mouseDown(const MouseEvent& e)
 
 void MouseModule::mouseUp(const MouseEvent& e)
 {
-	if (!enabled->boolValue()) return;
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
 
 	inActivityTrigger->trigger();
 	leftButtonDown->setValue(false);
@@ -231,7 +246,7 @@ void MouseModule::mouseUp(const MouseEvent& e)
 
 void MouseModule::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& d)
 {
-	if (!enabled->boolValue()) return;
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
 
 	inActivityTrigger->trigger();
 	int reversed = d.isReversed ? -1 : 1;
@@ -248,6 +263,46 @@ void MouseModule::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& d
 	}
 }
 #endif
+
+void MouseModule::receivePhysicalInput(const KeyboardMouseInput::Event& event)
+{
+	using Event = KeyboardMouseInput::Event;
+	if (event.kind == Event::button) applyButtonChange(event.code, event.pressed);
+	else if (event.kind == Event::wheel) applyWheelChange(event.delta, event.horizontal);
+	else if (event.kind == Event::move)
+	{
+		auto& desktop = Desktop::getInstance();
+		const auto& displays = desktop.getDisplays();
+		if (event.absolute)
+		{
+			auto area = displays.getTotalBounds(false).toFloat();
+			if (!event.entireDesktop)
+				if (const auto* primary = displays.getPrimaryDisplay()) area = primary->totalArea.toFloat();
+			devicePosition = area.getTopLeft() + event.position * (area.getBottomRight() - area.getTopLeft() - Point<float>(1, 1));
+		}
+		else
+		{
+			if (!devicePosition) devicePosition = desktop.getMainMouseSource().getScreenPosition();
+			*devicePosition += event.position;
+		}
+
+		if (const auto* display = displays.getDisplayForPoint(devicePosition->toInt()))
+		{
+			auto area = display->totalArea.withTrimmedRight(1).withTrimmedBottom(1).toFloat();
+			devicePosition = area.getConstrainedPoint(*devicePosition);
+		}
+	}
+}
+
+void MouseModule::resetInput()
+{
+	devicePosition.reset();
+	leftButtonDown->setValue(false);
+	rightButtonDown->setValue(false);
+	middleButtonDown->setValue(false);
+	extraButton1->setValue(false);
+	extraButton2->setValue(false);
+}
 
 void MouseModule::onContainerParameterChangedInternal(Parameter* p)
 {
@@ -269,7 +324,9 @@ void MouseModule::updateMouseInfos()
 {
 	if (!enabled->boolValue()) return;
 
-	Point<float> pos = Desktop::getInstance().getMainMouseSource().getScreenPosition();
+	const bool specific = physicalInput && physicalInput->isSpecific();
+	if (specific && !devicePosition) return;
+	Point<float> pos = specific ? *devicePosition : Desktop::getInstance().getMainMouseSource().getScreenPosition();
 	absolutePosition->setPoint(pos);
 
 	RectangleList<int> areas = Desktop::getInstance().getDisplays().getRectangleList(false);

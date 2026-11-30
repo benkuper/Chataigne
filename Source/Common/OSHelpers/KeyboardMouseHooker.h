@@ -10,6 +10,54 @@
 
 #pragma once
 
+// A module's physical input selection. "Any" keeps using the existing OS input path.
+class KeyboardMouseInput
+{
+public:
+	enum class Type { keyboard, mouse };
+	struct Event
+	{
+		enum Kind { key, button, wheel, move } kind;
+		int code = 0;
+		bool pressed = false;
+		float delta = 0;
+		bool horizontal = false;
+		Point<float> position;
+		bool absolute = false;
+		bool entireDesktop = true;
+	};
+
+	KeyboardMouseInput(ControllableContainer& parameters, BoolParameter& moduleEnabled, Type type,
+		std::function<void(const Event&)> receive, std::function<void()> reset);
+	~KeyboardMouseInput();
+
+	bool isSpecific() const;
+	static void shutdown();
+
+#if !JUCE_WINDOWS
+	enum Modifiers
+	{
+		leftControl = 0x20000, leftShift, leftAlt, leftCommand,
+		rightControl, rightShift, rightAlt, rightCommand
+	};
+#endif
+
+private:
+	friend class KeyboardMouseDevices;
+	bool accepts(const String& device) const;
+
+	Type type;
+	BoolParameter& moduleEnabled;
+	EnumParameter* inputDevice;
+	BoolParameter* captureInput;
+	const std::function<void(const Event&)> receive;
+	const std::function<void()> reset;
+	String selectedDevice;
+	String activeDevice;
+	int activeDeviceRevision = -1;
+	int deviceListRevision = -1;
+};
+
 #if JUCE_WINDOWS
 
 

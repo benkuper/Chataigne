@@ -80,10 +80,14 @@ KeyboardModule::KeyboardModule() :
 		BoolParameter* p = new BoolParameter(s, "Is this key pressed ?", false);
 		p->setCustomShortName(sn);
 		keysCC.addParameter(p);
+		keyMap.set(i, p);
 	}
 #endif
 
 	valuesCC.addChildControllableContainer(&keysCC);
+	physicalInput = std::make_unique<KeyboardMouseInput>(moduleParams, *enabled, KeyboardMouseInput::Type::keyboard,
+		[this](const KeyboardMouseInput::Event& event) { applyKeyChange(event.code, event.pressed); },
+		[this] { resetInput(); });
 
 	defManager->add(CommandDefinition::createDef(this, "", "Key Down", &KeyboardModuleCommands::create)->addParam("type", KeyboardModuleCommands::KEY_DOWN));
 	defManager->add(CommandDefinition::createDef(this, "", "Key Up", &KeyboardModuleCommands::create)->addParam("type", KeyboardModuleCommands::KEY_UP));
@@ -92,12 +96,20 @@ KeyboardModule::KeyboardModule() :
 
 KeyboardModule::~KeyboardModule()
 {
+	clearItem();
+}
+
+void KeyboardModule::clearItem()
+{
+	physicalInput.reset();
 
 #if JUCE_WINDOWS
 	if (KeyboardHooker::getInstanceWithoutCreating() != nullptr) KeyboardHooker::getInstance()->removeListener(this);
 #else
 	if (window != nullptr) window->removeKeyListener(this);
 #endif
+
+	Module::clearItem();
 }
 
 void KeyboardModule::sendKeyDown(int keyID)
@@ -206,26 +218,86 @@ void KeyboardModule::sendKeyHit(int keyID, bool ctrlPressed, bool altPressed, bo
 #if JUCE_WINDOWS
 void KeyboardModule::keyChanged(int keyCode, bool pressed)
 {
-	if (!enabled->boolValue()) return;
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
+	applyKeyChange(keyCode, pressed);
+}
+#endif
 
-	String kn = KeyboardHooker::getInstance()->getKeyName(keyCode);
+void KeyboardModule::applyKeyChange(int keyCode, bool pressed)
+{
+#if JUCE_WINDOWS
+	const auto name = KeyboardHooker::getInstance()->getKeyName(keyCode);
+#else
+	using Input = KeyboardMouseInput;
+	const bool isModifier = keyCode >= Input::leftControl && keyCode <= Input::rightCommand;
+	String name;
+	if (isModifier)
+	{
+		if (pressed) pressedModifiers.addIfNotAlreadyThere(keyCode);
+		else pressedModifiers.removeFirstMatchingValue(keyCode);
+		const char* names[] = { "Left Ctrl", "Left Shift", "Left Alt", "Left Command",
+			"Right Ctrl", "Right Shift", "Right Alt", "Right Command" };
+		name = names[keyCode - Input::leftControl];
+	}
+	else
+	{
+		name = KeyPress(keyCode).getTextDescription();
+	}
+
+	const bool controlDown = pressedModifiers.contains(Input::leftControl) || pressedModifiers.contains(Input::rightControl);
+	const bool shiftDown = pressedModifiers.contains(Input::leftShift) || pressedModifiers.contains(Input::rightShift);
+	const bool altDown = pressedModifiers.contains(Input::leftAlt) || pressedModifiers.contains(Input::rightAlt);
+	const bool commandDown = pressedModifiers.contains(Input::leftCommand) || pressedModifiers.contains(Input::rightCommand);
+	ctrl->setValue(controlDown);
+	shift->setValue(shiftDown);
+	alt->setValue(altDown);
+	command->setValue(commandDown);
+
+	ModifierKeys modifiers;
+	if (controlDown) modifiers = modifiers.withFlags(ModifierKeys::ctrlModifier);
+	if (shiftDown) modifiers = modifiers.withFlags(ModifierKeys::shiftModifier);
+	if (altDown) modifiers = modifiers.withFlags(ModifierKeys::altModifier);
+#if JUCE_MAC
+	if (commandDown) modifiers = modifiers.withFlags(ModifierKeys::commandModifier);
+#endif
+	combination->setValue(!pressed ? String() : isModifier ? name : KeyPress(keyCode, modifiers, 0).getTextDescription());
+#endif
 	inActivityTrigger->trigger();
 	if (logIncomingData->boolValue())
 	{
-		NLOG(niceName, "Key " << String(pressed ? "pressed" : "released") << " : " << kn << " (keyCode : " << keyCode << ")");
+		NLOG(niceName, "Key " << String(pressed ? "pressed" : "released") << " : " << name << " (keyCode : " << keyCode << ")");
 	}
 
-	lastKey->setValue(pressed ? kn : "");
+#if JUCE_WINDOWS
+	lastKey->setValue(pressed ? name : "");
+#else
+	lastKey->setValue(pressed ? (keyCode >= ' ' && keyCode <= '~' ? name.toLowerCase() : name) : String());
+#endif
 	lastKeyCode->setValue(pressed ? keyCode : -1);
 
 	if (keyMap.contains(keyCode)) keyMap[keyCode]->setValue(pressed);
 }
 
-#else
+void KeyboardModule::resetInput()
+{
+	for (HashMap<int, BoolParameter*>::Iterator it(keyMap); it.next();)
+		it.getValue()->setValue(false);
+	lastKey->setValue("");
+	lastKeyCode->setValue(-1);
+#if !JUCE_WINDOWS
+	pressedModifiers.clear();
+	combination->setValue("");
+	ctrl->setValue(false);
+	shift->setValue(false);
+	command->setValue(false);
+	alt->setValue(false);
+#endif
+}
 
+#if !JUCE_WINDOWS
 bool KeyboardModule::keyPressed(const KeyPress& key, juce::Component* originatingComponent)
 {
-	if (!enabled->boolValue()) return false;
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return false;
 
 	char k = (char)key.getTextCharacter();
 	String ks = String::fromUTF8(&k, 1);
@@ -246,7 +318,7 @@ bool KeyboardModule::keyPressed(const KeyPress& key, juce::Component* originatin
 
 bool KeyboardModule::keyStateChanged(bool isKeyDown, juce::Component* originatingComponent)
 {
-	if (!enabled->boolValue()) return false;
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return false;
 
 	for (int i = 33; i < 127; i++)
 	{

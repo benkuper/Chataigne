@@ -23,6 +23,7 @@ class KeyboardModule :
 public:
 	KeyboardModule();
 	~KeyboardModule();
+	void clearItem() override;
 
 	Component::SafePointer<TopLevelWindow> window;
 
@@ -53,5 +54,11 @@ public:
 	static KeyboardModule * create() { return new KeyboardModule(); }
 	virtual String getDefaultTypeString() const override { return "Keyboard"; }
 
-
+private:
+	void applyKeyChange(int keyCode, bool pressed);
+	void resetInput();
+	std::unique_ptr<KeyboardMouseInput> physicalInput;
+#if !JUCE_WINDOWS
+	Array<int> pressedModifiers;
+#endif
 };
