@@ -59,7 +59,7 @@ namespace ProjectInfo
 {
     const char* const  projectName    = "Chataigne";
     const char* const  companyName    = "Ben Kuper";
-    const char* const  versionString  = "1.10.6b1";
+    const char* const  versionString  = "1.10.6b2";
     const int          versionNumber  = 0x10a06;
 }
 #endif
