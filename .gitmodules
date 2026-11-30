@@ -22,3 +22,7 @@
 	path = Modules/juce_dmx
 	url = https://github.com/benkuper/juce_dmx
 	branch = master
+[submodule "External/msgpack-c"]
+	path = External/msgpack-c
+	url = https://github.com/msgpack/msgpack-c
+	branch = cpp_master

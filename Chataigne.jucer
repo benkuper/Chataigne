@@ -4,7 +4,7 @@
               bundleIdentifier="benkuper.Chataigne" companyName="Ben Kuper"
               companyWebsite="http://benjamin.kuperberg.fr/chataigne" companyEmail="benjamin@kuperberg.fr"
               defines="VST_LOGGING=0" splashScreenColour="Dark" cppLanguageStandard="17"
-              companyCopyright="Ben Kuper" headerPath="../../Source&#10;../../External/wiiuse&#10;../../External/asio&#10;../../External/asiodriver&#10;../../External/kinect/include&#10;../../External/joycon/include&#10;../../External/servus/include&#10;../../External/dnssd/include&#10;../../External/ois/include&#10;../../External/sdl/include&#10;../../External/hidapi/include&#10;../../External/abletonlink/include&#10;../../External/libusb/include/libusb-1.0&#10;../../External/mosquitto/include&#10;../../External/posistagenet/include&#10;../../External/simpleble/include&#10;../../External/mpv/include"
+              companyCopyright="Ben Kuper" headerPath="../../Source&#10;../../External/wiiuse&#10;../../External/asio&#10;../../External/asiodriver&#10;../../External/kinect/include&#10;../../External/joycon/include&#10;../../External/servus/include&#10;../../External/dnssd/include&#10;../../External/ois/include&#10;../../External/sdl/include&#10;../../External/hidapi/include&#10;../../External/abletonlink/include&#10;../../External/libusb/include/libusb-1.0&#10;../../External/mosquitto/include&#10;../../External/posistagenet/include&#10;../../External/msgpack-c/include&#10;../../External/simpleble/include&#10;../../External/mpv/include"
               projectLineFeed="&#10;" jucerFormatVersion="1">
   <MAINGROUP id="EDDVhd" name="Chataigne">
     <GROUP id="{E61F6705-4C4B-3F04-F742-20CC91F590E4}" name="Resources">
@@ -1489,6 +1489,12 @@
                   file="Source/Module/modules/phidget/PhidgetModule.cpp"/>
             <FILE id="phidgetModuleH" name="PhidgetModule.h" compile="0" resource="0"
                   file="Source/Module/modules/phidget/PhidgetModule.h"/>
+          </GROUP>
+          <GROUP id="{8E1B6C2A-5D3F-4A7E-9C41-2B7D6E0F3A95}" name="clx">
+            <FILE id="clxModuleCpp" name="CLXModule.cpp" compile="0" resource="0"
+                  file="Source/Module/modules/clx/CLXModule.cpp"/>
+            <FILE id="clxModuleH" name="CLXModule.h" compile="0" resource="0"
+                  file="Source/Module/modules/clx/CLXModule.h"/>
           </GROUP>
           <GROUP id="{303429D4-46AF-662A-ECEA-C139C35E331F}" name="posistagenet">
             <GROUP id="{0DC9D488-4014-3860-2CE6-051EA2FF4884}" name="commands">
