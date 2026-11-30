@@ -362,6 +362,9 @@
     <Filter Include="Chataigne\Source\Module\modules\dmx\commands">
       <UniqueIdentifier>{870518C9-BABE-8AEF-0FAB-112912AFE4EE}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\dmx\fixtures">
+      <UniqueIdentifier>{26C55C34-08AC-0CC6-5DF9-15949C13F79A}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Chataigne\Source\Module\modules\dmx">
       <UniqueIdentifier>{EDB243BA-A935-8833-16A7-4A22094F7631}</UniqueIdentifier>
     </Filter>
@@ -1956,6 +1959,21 @@
     </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\dmx\DMXModule.cpp">
       <Filter>Chataigne\Source\Module\modules\dmx</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\dmx\fixtures\FixtureDefinition.cpp">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\dmx\fixtures\FixtureLibrary.cpp">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\dmx\fixtures\GDTFImporter.cpp">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\dmx\fixtures\DMXFixture.cpp">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\dmx\fixtures\DMXFixturesModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\generators\metronome\MetronomeModule.cpp">
       <Filter>Chataigne\Source\Module\modules\generators\metronome</Filter>
@@ -4497,6 +4515,9 @@
     <ClInclude Include="..\..\Source\Analytics\MatomoAnalytics.h">
       <Filter>Chataigne\Source\Analytics</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Common\OSHelpers\WindowsUsbInput.h">
+      <Filter>Chataigne\Source\Common\OSHelpers</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Common\OSHelpers\KeyboardMouseHooker.h">
       <Filter>Chataigne\Source\Common\OSHelpers</Filter>
     </ClInclude>
@@ -5123,6 +5144,21 @@
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\dmx\DMXModule.h">
       <Filter>Chataigne\Source\Module\modules\dmx</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\dmx\fixtures\FixtureDefinition.h">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\dmx\fixtures\FixtureLibrary.h">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\dmx\fixtures\GDTFImporter.h">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\dmx\fixtures\DMXFixture.h">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\dmx\fixtures\DMXFixturesModule.h">
+      <Filter>Chataigne\Source\Module\modules\dmx\fixtures</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\generators\metronome\MetronomeModule.h">
       <Filter>Chataigne\Source\Module\modules\generators\metronome</Filter>
@@ -10605,6 +10641,9 @@
       <Filter>Chataigne\Resources\Modules</Filter>
     </None>
     <None Include="..\..\Resources\Modules\DMX.png">
+      <Filter>Chataigne\Resources\Modules</Filter>
+    </None>
+    <None Include="..\..\Resources\Modules\DMX Fixtures.png">
       <Filter>Chataigne\Resources\Modules</Filter>
     </None>
     <None Include="..\..\Resources\Modules\Empty.png">

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<JUCERPROJECT id="QZW0Vv" name="Chataigne" projectType="guiapp" version="1.10.5"
+<JUCERPROJECT id="QZW0Vv" name="Chataigne" projectType="guiapp" version="1.10.6b1"
               bundleIdentifier="benkuper.Chataigne" companyName="Ben Kuper"
               companyWebsite="http://benjamin.kuperberg.fr/chataigne" companyEmail="benjamin@kuperberg.fr"
               defines="VST_LOGGING=0" splashScreenColour="Dark" cppLanguageStandard="17"
@@ -28,7 +28,8 @@
         <FILE id="bpLogo" name="Buttplug.png" compile="0" resource="1" file="Resources/Modules/Buttplug.png"/>
         <FILE id="MPJkAm" name="DLight.png" compile="0" resource="1" file="Resources/Modules/DLight.png"/>
         <FILE id="kdkONp" name="DMX.png" compile="0" resource="1" file="Resources/Modules/DMX.png"/>
-        <FILE id="FxIc01" name="DMX Fixtures.png" compile="0" resource="1" file="Resources/Modules/DMX Fixtures.png"/>
+        <FILE id="FxIc01" name="DMX Fixtures.png" compile="0" resource="1"
+              file="Resources/Modules/DMX Fixtures.png"/>
         <FILE id="eqnFj9" name="Empty.png" compile="0" resource="1" file="Resources/Modules/Empty.png"/>
         <FILE id="FmAtA1" name="Firmata.png" compile="0" resource="1" file="Resources/Modules/Firmata.png"/>
         <FILE id="yfJH3x" name="Gamepad.png" compile="0" resource="1" file="Resources/Modules/Gamepad.png"/>
@@ -165,6 +166,8 @@
         <GROUP id="{D49E231C-ADD0-09C8-3F30-1D993C9DBD37}" name="OSHelpers">
           <FILE id="MUIzQg" name="KeyboardMouseHooker.cpp" compile="0" resource="0"
                 file="Source/Common/OSHelpers/KeyboardMouseHooker.cpp"/>
+          <FILE id="WusbIh" name="WindowsUsbInput.h" compile="0" resource="0"
+                file="Source/Common/OSHelpers/WindowsUsbInput.h"/>
           <FILE id="zYfyiH" name="KeyboardMouseHooker.h" compile="0" resource="0"
                 file="Source/Common/OSHelpers/KeyboardMouseHooker.h"/>
         </GROUP>
@@ -1132,12 +1135,9 @@
                     file="Source/Module/modules/dmx/fixtures/FixtureLibrary.h"/>
               <FILE id="FxGd01" name="GDTFImporter.cpp" compile="0" resource="0"
                     file="Source/Module/modules/dmx/fixtures/GDTFImporter.cpp"/>
-              <FILE id="FxGd02" name="GDTFImporter.h" compile="0" resource="0"
-                    file="Source/Module/modules/dmx/fixtures/GDTFImporter.h"/>
-              <FILE id="FxIt01" name="DMXFixture.cpp" compile="0" resource="0"
-                    file="Source/Module/modules/dmx/fixtures/DMXFixture.cpp"/>
-              <FILE id="FxIt02" name="DMXFixture.h" compile="0" resource="0"
-                    file="Source/Module/modules/dmx/fixtures/DMXFixture.h"/>
+              <FILE id="FxGd02" name="GDTFImporter.h" compile="0" resource="0" file="Source/Module/modules/dmx/fixtures/GDTFImporter.h"/>
+              <FILE id="FxIt01" name="DMXFixture.cpp" compile="0" resource="0" file="Source/Module/modules/dmx/fixtures/DMXFixture.cpp"/>
+              <FILE id="FxIt02" name="DMXFixture.h" compile="0" resource="0" file="Source/Module/modules/dmx/fixtures/DMXFixture.h"/>
               <FILE id="FxMd01" name="DMXFixturesModule.cpp" compile="0" resource="0"
                     file="Source/Module/modules/dmx/fixtures/DMXFixturesModule.cpp"/>
               <FILE id="FxMd02" name="DMXFixturesModule.h" compile="0" resource="0"

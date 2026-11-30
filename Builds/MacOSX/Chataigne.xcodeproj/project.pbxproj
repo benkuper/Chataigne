@@ -131,6 +131,7 @@
 		021E427BFA3E8B6BC6AC3D5A /* TCPClientModule.cpp */ /* TCPClientModule.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = TCPClientModule.cpp; path = ../../Source/Module/modules/tcp/tcpclient/TCPClientModule.cpp; sourceTree = SOURCE_ROOT; };
 		02719A9820DD6EE1547FA8FE /* ZeroconfManager.h */ /* ZeroconfManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ZeroconfManager.h; path = ../../Source/Common/Zeroconf/ZeroconfManager.h; sourceTree = SOURCE_ROOT; };
 		0330DBB20FDF9D9EBD0F983A /* process.png */ /* process.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = process.png; path = ../../Resources/process.png; sourceTree = SOURCE_ROOT; };
+		03604E35EB545B6D105D7C32 /* DMX Fixtures.png */ /* DMX Fixtures.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "DMX Fixtures.png"; path = "../../Resources/Modules/DMX Fixtures.png"; sourceTree = SOURCE_ROOT; };
 		03AB9E7E2EEBA80B4F45E924 /* CustomValuesCommandArgumentManager.cpp */ /* CustomValuesCommandArgumentManager.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CustomValuesCommandArgumentManager.cpp; path = ../../Source/Common/Command/CustomValues/CustomValuesCommandArgumentManager.cpp; sourceTree = SOURCE_ROOT; };
 		03B34F65CD67AA62113F23C3 /* include_juce_organicui2.cpp */ /* include_juce_organicui2.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = include_juce_organicui2.cpp; path = ../../JuceLibraryCode/include_juce_organicui2.cpp; sourceTree = SOURCE_ROOT; };
 		03BEA098E001E6F85A88913C /* StreamDeckCommand.h */ /* StreamDeckCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = StreamDeckCommand.h; path = ../../Source/Module/modules/controller/streamdeck/commands/StreamDeckCommand.h; sourceTree = SOURCE_ROOT; };
@@ -203,6 +204,7 @@
 		197C3A8890035B180289E60E /* InverseFilter.h */ /* InverseFilter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = InverseFilter.h; path = ../../Source/Common/Processor/Mapping/Filter/filters/number/InverseFilter.h; sourceTree = SOURCE_ROOT; };
 		1991D78FED2DCE9A56B1220B /* CommunityModuleManager.cpp */ /* CommunityModuleManager.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CommunityModuleManager.cpp; path = ../../Source/Module/Community/CommunityModuleManager.cpp; sourceTree = SOURCE_ROOT; };
 		19E9399CD34EDAE0468721D9 /* LoupedeckCommands.h */ /* LoupedeckCommands.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LoupedeckCommands.h; path = ../../Source/Module/modules/controller/loupedeck/commands/LoupedeckCommands.h; sourceTree = SOURCE_ROOT; };
+		1AE94247390FAB7AB7DA4C6C /* FixtureLibrary.h */ /* FixtureLibrary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = FixtureLibrary.h; path = ../../Source/Module/modules/dmx/fixtures/FixtureLibrary.h; sourceTree = SOURCE_ROOT; };
 		1B9A73C8CB3C33D68C682295 /* SendStreamRawDataCommand.h */ /* SendStreamRawDataCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SendStreamRawDataCommand.h; path = ../../Source/Module/modules/common/streaming/commands/SendStreamRawDataCommand.h; sourceTree = SOURCE_ROOT; };
 		1BB541E7AC82CF6E1A3C781C /* include_juce_dmx.cpp */ /* include_juce_dmx.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = include_juce_dmx.cpp; path = ../../JuceLibraryCode/include_juce_dmx.cpp; sourceTree = SOURCE_ROOT; };
 		1BD724662F7C81A7DBEDBA66 /* WakeOnLanCommand.h */ /* WakeOnLanCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = WakeOnLanCommand.h; path = ../../Source/Module/modules/system/os/commands/WakeOnLanCommand.h; sourceTree = SOURCE_ROOT; };
@@ -311,6 +313,7 @@
 		3817618A6541867A57699C53 /* keyframe_off.png */ /* keyframe_off.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = keyframe_off.png; path = ../../Resources/keyframe_off.png; sourceTree = SOURCE_ROOT; };
 		38FCCBBA980FF4FF2D1F2DF5 /* MultiplexModule.cpp */ /* MultiplexModule.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MultiplexModule.cpp; path = ../../Source/Module/modules/multiplex/MultiplexModule.cpp; sourceTree = SOURCE_ROOT; };
 		394CDA5516B2A8FB43FF8A6C /* BaseCommandHandler.cpp */ /* BaseCommandHandler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = BaseCommandHandler.cpp; path = ../../Source/Common/Command/BaseCommandHandler.cpp; sourceTree = SOURCE_ROOT; };
+		39A049E64D066A030F754243 /* GDTFImporter.cpp */ /* GDTFImporter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GDTFImporter.cpp; path = ../../Source/Module/modules/dmx/fixtures/GDTFImporter.cpp; sourceTree = SOURCE_ROOT; };
 		3A3AF980101072D7A8F10F63 /* WiimoteModule.cpp */ /* WiimoteModule.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WiimoteModule.cpp; path = ../../Source/Module/modules/controller/wiimote/WiimoteModule.cpp; sourceTree = SOURCE_ROOT; };
 		3A8ED79B787F415BE7FBB2C7 /* ResolumeClipCommand.cpp */ /* ResolumeClipCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ResolumeClipCommand.cpp; path = ../../Source/Module/modules/osc/resolume/commands/ResolumeClipCommand.cpp; sourceTree = SOURCE_ROOT; };
 		3AC806252CA37C8378A72618 /* BaseCommand.cpp */ /* BaseCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = BaseCommand.cpp; path = ../../Source/Common/Command/BaseCommand.cpp; sourceTree = SOURCE_ROOT; };
@@ -399,6 +402,7 @@
 		53D926D7C103930896CAAA73 /* TCPServerModuleUI.h */ /* TCPServerModuleUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = TCPServerModuleUI.h; path = ../../Source/Module/modules/tcp/tcpserver/ui/TCPServerModuleUI.h; sourceTree = SOURCE_ROOT; };
 		543FDED6F64A77819875F097 /* ActionUI.cpp */ /* ActionUI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ActionUI.cpp; path = ../../Source/Common/Processor/Action/ui/ActionUI.cpp; sourceTree = SOURCE_ROOT; };
 		54538037968AA2031B2D6820 /* ModuleUI.h */ /* ModuleUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ModuleUI.h; path = ../../Source/Module/ui/ModuleUI.h; sourceTree = SOURCE_ROOT; };
+		547BCE2FF83212634309284D /* FixtureLibrary.cpp */ /* FixtureLibrary.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = FixtureLibrary.cpp; path = ../../Source/Module/modules/dmx/fixtures/FixtureLibrary.cpp; sourceTree = SOURCE_ROOT; };
 		54C22620243802A6D3DEB25D /* ButtplugCommand.cpp */ /* ButtplugCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ButtplugCommand.cpp; path = ../../Source/Module/modules/buttplug/commands/ButtplugCommand.cpp; sourceTree = SOURCE_ROOT; };
 		54D225421E0211F8F2E4EBFA /* OSCQuery.png */ /* OSCQuery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = OSCQuery.png; path = ../../Resources/Modules/OSCQuery.png; sourceTree = SOURCE_ROOT; };
 		54D47C50CDDAE6840047A6A8 /* TCPServerModuleUI.cpp */ /* TCPServerModuleUI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = TCPServerModuleUI.cpp; path = ../../Source/Module/modules/tcp/tcpserver/ui/TCPServerModuleUI.cpp; sourceTree = SOURCE_ROOT; };
@@ -556,6 +560,7 @@
 		830C08E624F7EF32DD46FE2B /* AudioModuleHardwareEditor.h */ /* AudioModuleHardwareEditor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudioModuleHardwareEditor.h; path = ../../Source/Module/modules/audio/ui/AudioModuleHardwareEditor.h; sourceTree = SOURCE_ROOT; };
 		838C8313674554E96077F76A /* AutomationMappingLayerPanel.cpp */ /* AutomationMappingLayerPanel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AutomationMappingLayerPanel.cpp; path = ../../Source/TimeMachine/Sequence/layers/mapping/automation/ui/AutomationMappingLayerPanel.cpp; sourceTree = SOURCE_ROOT; };
 		842C24D22B14BC2701DAA448 /* Serial.png */ /* Serial.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = Serial.png; path = ../../Resources/Modules/Serial.png; sourceTree = SOURCE_ROOT; };
+		845BBFE10EBB8CFB8FEF33A1 /* DMXFixture.h */ /* DMXFixture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = DMXFixture.h; path = ../../Source/Module/modules/dmx/fixtures/DMXFixture.h; sourceTree = SOURCE_ROOT; };
 		847D801016029BB199CA65D3 /* StringFilter.cpp */ /* StringFilter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StringFilter.cpp; path = ../../Source/Common/Processor/Mapping/Filter/filters/string/StringFilter.cpp; sourceTree = SOURCE_ROOT; };
 		85D8FFDCE078F33306AB4713 /* CVPresetEditor.cpp */ /* CVPresetEditor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CVPresetEditor.cpp; path = ../../Source/CustomVariables/Preset/ui/CVPresetEditor.cpp; sourceTree = SOURCE_ROOT; };
 		85EEFA7FD0EF84C47F198A73 /* MappingLayerPanel.h */ /* MappingLayerPanel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MappingLayerPanel.h; path = ../../Source/TimeMachine/Sequence/layers/mapping/ui/MappingLayerPanel.h; sourceTree = SOURCE_ROOT; };
@@ -564,6 +569,7 @@
 		866C77B5B682D3B3DD7F0563 /* ChataigneAudioLayerTimeline.cpp */ /* ChataigneAudioLayerTimeline.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ChataigneAudioLayerTimeline.cpp; path = ../../Source/TimeMachine/Sequence/layers/audio/ui/ChataigneAudioLayerTimeline.cpp; sourceTree = SOURCE_ROOT; };
 		8676DFC506B9817640312891 /* classic.c */ /* classic.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = classic.c; path = ../../Source/Module/modules/controller/wiimote/lib/wiiuse/classic.c; sourceTree = SOURCE_ROOT; };
 		867CE6C2E673193D76D0042B /* MIDIDeviceChooser.cpp */ /* MIDIDeviceChooser.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MIDIDeviceChooser.cpp; path = ../../Source/Common/MIDI/ui/MIDIDeviceChooser.cpp; sourceTree = SOURCE_ROOT; };
+		870E29EAA7B81E57A86DBC40 /* DMXFixture.cpp */ /* DMXFixture.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DMXFixture.cpp; path = ../../Source/Module/modules/dmx/fixtures/DMXFixture.cpp; sourceTree = SOURCE_ROOT; };
 		8784735343A06617FB1D7D64 /* DMXModuleUI.h */ /* DMXModuleUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = DMXModuleUI.h; path = ../../Source/Module/modules/dmx/ui/DMXModuleUI.h; sourceTree = SOURCE_ROOT; };
 		8786DC5CC2498585C9729B9C /* Multiplex.h */ /* Multiplex.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Multiplex.h; path = ../../Source/Common/Processor/Multiplex/Multiplex.h; sourceTree = SOURCE_ROOT; };
 		8802698D52924F5FAB243444 /* include_juce_audio_utils.mm */ /* include_juce_audio_utils.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = include_juce_audio_utils.mm; path = ../../JuceLibraryCode/include_juce_audio_utils.mm; sourceTree = SOURCE_ROOT; };
@@ -586,6 +592,7 @@
 		8C8099BE9B4E2B85CB08A13E /* Buttplug.png */ /* Buttplug.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = Buttplug.png; path = ../../Resources/Modules/Buttplug.png; sourceTree = SOURCE_ROOT; };
 		8CDCEB4DC37C0C926A7AA482 /* Security.framework */ /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		8CE35DBB1F5287A5AFF59CFE /* juce_dmx */ /* juce_dmx */ = {isa = PBXFileReference; lastKnownFileType = folder; name = juce_dmx; path = ../../Modules/juce_dmx; sourceTree = SOURCE_ROOT; };
+		8CFE2133970E1494EFF4BC53 /* DMXFixturesModule.cpp */ /* DMXFixturesModule.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DMXFixturesModule.cpp; path = ../../Source/Module/modules/dmx/fixtures/DMXFixturesModule.cpp; sourceTree = SOURCE_ROOT; };
 		8D12442FA5A06DC1B43331FF /* SequenceModule.h */ /* SequenceModule.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SequenceModule.h; path = ../../Source/Module/modules/sequence/SequenceModule.h; sourceTree = SOURCE_ROOT; };
 		8D2519CFCC320AA3F66BFB7D /* ScriptCondition.h */ /* ScriptCondition.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ScriptCondition.h; path = ../../Source/Common/Processor/Action/Condition/conditions/ScriptCondition/ScriptCondition.h; sourceTree = SOURCE_ROOT; };
 		8D3AFD7B0479583F5D50856C /* GenericAppCommand.cpp */ /* GenericAppCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GenericAppCommand.cpp; path = ../../Source/Module/modules/generic/commands/GenericAppCommand.cpp; sourceTree = SOURCE_ROOT; };
@@ -614,6 +621,7 @@
 		922ED66F10FDA55AD0197D00 /* BLEDeviceParameter.cpp */ /* BLEDeviceParameter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = BLEDeviceParameter.cpp; path = ../../Source/Common/BLE/BLEDeviceParameter.cpp; sourceTree = SOURCE_ROOT; };
 		923AE5135E5069CB080C5867 /* AudioModule.cpp */ /* AudioModule.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AudioModule.cpp; path = ../../Source/Module/modules/audio/AudioModule.cpp; sourceTree = SOURCE_ROOT; };
 		924F69042DF19AFE009C084A /* ColorMappingLayer.cpp */ /* ColorMappingLayer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ColorMappingLayer.cpp; path = ../../Source/TimeMachine/Sequence/layers/mapping/color/ColorMappingLayer.cpp; sourceTree = SOURCE_ROOT; };
+		933C72543CF4FCF14E2B3FD1 /* FixtureDefinition.cpp */ /* FixtureDefinition.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = FixtureDefinition.cpp; path = ../../Source/Module/modules/dmx/fixtures/FixtureDefinition.cpp; sourceTree = SOURCE_ROOT; };
 		939053390E079C53D7BB813C /* HeavyMModule.h */ /* HeavyMModule.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = HeavyMModule.h; path = ../../Source/Module/modules/osc/heavym/HeavyMModule.h; sourceTree = SOURCE_ROOT; };
 		93D205C2FA1058AA0F5FD66F /* CurveMapFilter.cpp */ /* CurveMapFilter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CurveMapFilter.cpp; path = ../../Source/Common/Processor/Mapping/Filter/filters/number/CurveMapFilter.cpp; sourceTree = SOURCE_ROOT; };
 		93E3633923505621F586C26E /* Wiimote.png */ /* Wiimote.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = Wiimote.png; path = ../../Resources/Modules/Wiimote.png; sourceTree = SOURCE_ROOT; };
@@ -815,6 +823,7 @@
 		CD13532F8389EA3388606668 /* StateTransitionUI.h */ /* StateTransitionUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = StateTransitionUI.h; path = ../../Source/StateMachine/Transition/ui/StateTransitionUI.h; sourceTree = SOURCE_ROOT; };
 		CD28AA5204CAAB7963FC2387 /* include_juce_organicui3.cpp */ /* include_juce_organicui3.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = include_juce_organicui3.cpp; path = ../../JuceLibraryCode/include_juce_organicui3.cpp; sourceTree = SOURCE_ROOT; };
 		CD5D8C5532DEB75C26E18D1D /* StreamingCommand.cpp */ /* StreamingCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StreamingCommand.cpp; path = ../../Source/Module/modules/common/streaming/commands/StreamingCommand.cpp; sourceTree = SOURCE_ROOT; };
+		CD6BA1CE9E5562F25E04B983 /* WindowsUsbInput.h */ /* WindowsUsbInput.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = WindowsUsbInput.h; path = ../../Source/Common/OSHelpers/WindowsUsbInput.h; sourceTree = SOURCE_ROOT; };
 		CDBC254AE4A72550BF6FFF1F /* ResolumeBaseCommand.cpp */ /* ResolumeBaseCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ResolumeBaseCommand.cpp; path = ../../Source/Module/modules/osc/resolume/commands/ResolumeBaseCommand.cpp; sourceTree = SOURCE_ROOT; };
 		CDC054892818E68F438C65C4 /* CVGroup.h */ /* CVGroup.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = CVGroup.h; path = ../../Source/CustomVariables/CVGroup.h; sourceTree = SOURCE_ROOT; };
 		CDC2689AEBE1AE73D05F0293 /* MTCSender.cpp */ /* MTCSender.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MTCSender.cpp; path = ../../Source/Common/MIDI/MTCSender.cpp; sourceTree = SOURCE_ROOT; };
@@ -881,6 +890,7 @@
 		DBC595D222F79223C4B97FCE /* StateUI.cpp */ /* StateUI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StateUI.cpp; path = ../../Source/StateMachine/State/ui/StateUI.cpp; sourceTree = SOURCE_ROOT; };
 		DC0744DA4FB5C122CD443DAA /* MouseModuleCommands.cpp */ /* MouseModuleCommands.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MouseModuleCommands.cpp; path = ../../Source/Module/modules/controller/mouse/commands/MouseModuleCommands.cpp; sourceTree = SOURCE_ROOT; };
 		DC2596005E101A0DF8999D87 /* CVGroup.cpp */ /* CVGroup.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CVGroup.cpp; path = ../../Source/CustomVariables/CVGroup.cpp; sourceTree = SOURCE_ROOT; };
+		DC3D81342D31181FF2A20588 /* GDTFImporter.h */ /* GDTFImporter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = GDTFImporter.h; path = ../../Source/Module/modules/dmx/fixtures/GDTFImporter.h; sourceTree = SOURCE_ROOT; };
 		DC429F63AB712823DC8D776E /* OSPowerCommand.cpp */ /* OSPowerCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = OSPowerCommand.cpp; path = ../../Source/Module/modules/system/os/commands/OSPowerCommand.cpp; sourceTree = SOURCE_ROOT; };
 		DD3EE502856770F0B005957C /* ChataigneTriggerLayer.cpp */ /* ChataigneTriggerLayer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ChataigneTriggerLayer.cpp; path = ../../Source/TimeMachine/Sequence/layers/trigger/ChataigneTriggerLayer.cpp; sourceTree = SOURCE_ROOT; };
 		DE11D226FA3C16D2908002A7 /* FFTAnalyzerManager.h */ /* FFTAnalyzerManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = FFTAnalyzerManager.h; path = ../../Source/Module/modules/audio/analysis/FFTAnalyzerManager.h; sourceTree = SOURCE_ROOT; };
@@ -889,6 +899,7 @@
 		DF7E4C10AE96476C8D27E827 /* PowerPoint.png */ /* PowerPoint.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = PowerPoint.png; path = ../../Resources/Modules/PowerPoint.png; sourceTree = SOURCE_ROOT; };
 		E001D75A29B5AF290246E897 /* ActivationCondition.cpp */ /* ActivationCondition.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ActivationCondition.cpp; path = ../../Source/Common/Processor/Action/Condition/conditions/ActivationCondition/ActivationCondition.cpp; sourceTree = SOURCE_ROOT; };
 		E02828640DADD827542B8456 /* juce_cryptography */ /* juce_cryptography */ = {isa = PBXFileReference; lastKnownFileType = folder; name = juce_cryptography; path = "~/JUCE/modules/juce_cryptography"; sourceTree = "<absolute>"; };
+		E07E008227B77264CD6ABE28 /* FixtureDefinition.h */ /* FixtureDefinition.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = FixtureDefinition.h; path = ../../Source/Module/modules/dmx/fixtures/FixtureDefinition.h; sourceTree = SOURCE_ROOT; };
 		E0C3AC8F7AAE7E66B8041E8A /* OMTOutModule.h */ /* OMTOutModule.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = OMTOutModule.h; path = ../../Source/Module/modules/video/OMTOutModule.h; sourceTree = SOURCE_ROOT; };
 		E0DAA85E4ED4F51B9EFB98B8 /* Morpher.cpp */ /* Morpher.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Morpher.cpp; path = ../../Source/CustomVariables/Preset/Morpher/Morpher.cpp; sourceTree = SOURCE_ROOT; };
 		E19D6C3FD6EB1EF65F6461E2 /* TCP Server.png */ /* TCP Server.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "TCP Server.png"; path = "../../Resources/Modules/TCP Server.png"; sourceTree = SOURCE_ROOT; };
@@ -964,6 +975,7 @@
 		F6C3EA407EDC7084F2C44936 /* App */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Chataigne.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F7022045E94B4F2C938FE983 /* CommandContext.h */ /* CommandContext.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = CommandContext.h; path = ../../Source/Common/Command/CommandContext.h; sourceTree = SOURCE_ROOT; };
 		F71AEFD7622D0B0B810D246E /* IOBluetooth.framework */ /* IOBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOBluetooth.framework; path = System/Library/Frameworks/IOBluetooth.framework; sourceTree = SDKROOT; };
+		F7276686490FD125019732A4 /* DMXFixturesModule.h */ /* DMXFixturesModule.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = DMXFixturesModule.h; path = ../../Source/Module/modules/dmx/fixtures/DMXFixturesModule.h; sourceTree = SOURCE_ROOT; };
 		F77776C3AB9DC4C71C47419E /* StateManager.cpp */ /* StateManager.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StateManager.cpp; path = ../../Source/StateMachine/StateManager.cpp; sourceTree = SOURCE_ROOT; };
 		F7A729825ED8862FA99EC2B3 /* ScriptCommand.h */ /* ScriptCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ScriptCommand.h; path = ../../Source/Module/modules/common/commands/scriptcommands/ScriptCommand.h; sourceTree = SOURCE_ROOT; };
 		F7B87FFA7807F632CD294BA4 /* include_juce_events.mm */ /* include_juce_events.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = include_juce_events.mm; path = ../../JuceLibraryCode/include_juce_events.mm; sourceTree = SOURCE_ROOT; };
@@ -1336,6 +1348,7 @@
 				614EDB32621AD4E20ECBA6E3,
 				475B531BE155FABCB2DE5765,
 				B6A29DF2E614A624B07ADD6A,
+				EE2258DBEA1A241A65901C53,
 			);
 			name = dmx;
 			sourceTree = "<group>";
@@ -1957,6 +1970,7 @@
 				8C8099BE9B4E2B85CB08A13E,
 				5E64FD363DAEBC97B49C0E98,
 				068D5BDCBB49D14D8C13012E,
+				03604E35EB545B6D105D7C32,
 				74637658C178668184A2A835,
 				73DCA8DCBB7FCC8CECB20B3F,
 				0E23FCDD33ADDAC7FAFF8BD6,
@@ -2470,6 +2484,7 @@
 			isa = PBXGroup;
 			children = (
 				28A2984A065C6960032CD2E4,
+				CD6BA1CE9E5562F25E04B983,
 				456BFD00810F38B8664E3265,
 			);
 			name = OSHelpers;
@@ -3531,6 +3546,23 @@
 			name = MCP;
 			sourceTree = "<group>";
 		};
+		EE2258DBEA1A241A65901C53 /* fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				933C72543CF4FCF14E2B3FD1,
+				E07E008227B77264CD6ABE28,
+				547BCE2FF83212634309284D,
+				1AE94247390FAB7AB7DA4C6C,
+				39A049E64D066A030F754243,
+				DC3D81342D31181FF2A20588,
+				870E29EAA7B81E57A86DBC40,
+				845BBFE10EBB8CFB8FEF33A1,
+				8CFE2133970E1494EFF4BC53,
+				F7276686490FD125019732A4,
+			);
+			name = fixtures;
+			sourceTree = "<group>";
+		};
 		F1BCE98A352AB3437DD8D5F9 /* oneeuro */ = {
 			isa = PBXGroup;
 			children = (
@@ -4025,8 +4057,8 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.5",
-					"JUCE_APP_VERSION_HEX=0x10a05",
+					"JUCE_APP_VERSION=1.10.6b1",
+					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
 					"JucePlugin_Build_AU=0",
@@ -4108,8 +4140,8 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.5",
-					"JUCE_APP_VERSION_HEX=0x10a05",
+					"JUCE_APP_VERSION=1.10.6b1",
+					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
 					"JucePlugin_Build_AU=0",
@@ -4243,8 +4275,8 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.5",
-					"JUCE_APP_VERSION_HEX=0x10a05",
+					"JUCE_APP_VERSION=1.10.6b1",
+					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
 					"JucePlugin_Build_AU=0",
@@ -4326,8 +4358,8 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.5",
-					"JUCE_APP_VERSION_HEX=0x10a05",
+					"JUCE_APP_VERSION=1.10.6b1",
+					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
 					"JucePlugin_Build_AU=0",
