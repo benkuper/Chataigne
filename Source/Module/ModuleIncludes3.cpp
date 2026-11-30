@@ -54,3 +54,5 @@
 
 #include "modules/posistagenet/PosiStageNetModule.cpp"
 #include "modules/posistagenet/commands/PosiStageNetCommand.cpp"
+
+#include "modules/clx/CLXModule.cpp"

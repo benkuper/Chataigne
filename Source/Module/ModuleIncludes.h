@@ -225,6 +225,8 @@
 #include "modules/posistagenet/PosiStageNetModule.h"
 #include "modules/posistagenet/commands/PosiStageNetCommand.h"
 
+#include "modules/clx/CLXModule.h"
+
 #include "ui/ModuleChooserUI.h"
 #include "ui/ModuleUI.h"
 #include "ui/ModuleManagerUI.h"
