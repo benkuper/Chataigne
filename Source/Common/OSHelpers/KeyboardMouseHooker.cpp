@@ -15,8 +15,11 @@
 #include <mutex>
 #include <thread>
 #elif JUCE_MAC
+// Match MouseMacFunctions.h because the unity source already imports juce::Point.
+#define Point MacQuickDrawPoint
 #include <IOKit/IOKitLib.h>
 #include <IOKit/hid/IOHIDLib.h>
+#undef Point
 #elif JUCE_LINUX
 #include <fcntl.h>
 #include <linux/input.h>
