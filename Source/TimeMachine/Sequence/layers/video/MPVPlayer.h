@@ -172,6 +172,7 @@ public:
 	std::atomic<bool> pausedState{ true };
 	std::atomic<double> lastTimePos{ 0.0 };
 	std::atomic<double> lastSeekTarget{ -1.0 };
+	std::atomic<juce::uint32> lastSeekWallMs{ 0 };
 	std::atomic<bool> shutdownRequested{ false };
 	std::atomic<bool> shutdownCommandComplete{ false };
 	std::atomic<bool> shutdownComplete{ false };
