@@ -53,6 +53,7 @@ public:
 		FloatParameter* pitch;
 		FloatParameter* position;
 		FloatParameter* beatPosition;
+		FloatParameter* barPosition;
 		FloatParameter* normalizedPosition;
 		FloatParameter* bpm;
 		FloatParameter* length;
