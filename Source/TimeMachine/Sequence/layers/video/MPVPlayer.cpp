@@ -587,6 +587,9 @@ void MPVPlayer::unload()
 void MPVPlayer::play()
 {
 	if (mpv == nullptr) return;
+	// Idempotent : VideoLayer::syncPlaybackState can call play() often. Re-arming
+	// pause=0 and logging every time hides real transport bugs and adds noise.
+	if (!pausedState.load(std::memory_order_relaxed)) return;
 	int paused = 0;
 	pausedState = false;
 	NLOG("MPV Player", "play");
@@ -617,17 +620,25 @@ bool MPVPlayer::isPlaying() const
 
 void MPVPlayer::setPosition(double pos)
 {
-	NDIOutModule::removeAudioSource(this);
 	if (mpv == nullptr) return;
 
 	// Avoid re-seeks to the same position : the base layer re-issues setPosition()
 	// on every sync tick while scrubbing even when nothing moved, and each seek
 	// forces mpv to decode from the target keyframe (expensive).
 	const double lastTarget = lastSeekTarget.load(std::memory_order_relaxed);
+	const double currentPos = lastTimePos.load(std::memory_order_relaxed);
 	if (lastTarget >= 0.0 && std::fabs(pos - lastTarget) < 0.005
-		&& std::fabs(pos - lastTimePos.load(std::memory_order_relaxed)) < 0.02
+		&& std::fabs(pos - currentPos) < 0.02
 		&& pausedState.load(std::memory_order_relaxed))
 		return;
+
+	// Only drop the NDI audio source on large jumps. Soft drift resyncs (~300ms)
+	// used to call removeAudioSource every time, which silenced NDI and could
+	// interact badly with keep-open / eof callbacks.
+	if (std::fabs(pos - currentPos) > 0.25)
+		NDIOutModule::removeAudioSource(this);
+
+	lastSeekWallMs.store(Time::getMillisecondCounter(), std::memory_order_relaxed);
 
 	// Cache the target immediately so getPosition() never blocks behind the
 	// (asynchronous) seek we are about to enqueue.
@@ -930,6 +941,10 @@ void MPVPlayer::pullEvents()
 			playbackActive = false;
 			if (shutdownRequested.load() && shutdownCommandComplete.load())
 				shutdownComplete = true;
+			// Ignore EOF/error right after a seek : keep-open transitions otherwise
+			// feed VideoLayer::playerFileEnd and start a seek/play loop.
+			const uint32 sinceSeek = Time::getMillisecondCounter() - lastSeekWallMs.load(std::memory_order_relaxed);
+			if (sinceSeek < 500) break;
 			if (endFile != nullptr && (endFile->reason == MPV_END_FILE_REASON_EOF
 				|| endFile->reason == MPV_END_FILE_REASON_ERROR))
 				notifyFileEnd();
@@ -981,7 +996,9 @@ void MPVPlayer::pullEvents()
 				if (reached != 0 && !eofReached)
 				{
 					eofReached = true;
-					notifyFileEnd();
+					const uint32 sinceSeek = Time::getMillisecondCounter() - lastSeekWallMs.load(std::memory_order_relaxed);
+					if (sinceSeek >= 500)
+						notifyFileEnd();
 				}
 				else if (reached == 0)
 				{
