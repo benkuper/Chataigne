@@ -43,6 +43,12 @@ struct AsyncParameterCallback : Parameter::AsyncListener
     void newMessage(const Parameter::ParameterEvent&) override { callback(); }
 };
 
+struct FeedbackCallback : ControllableContainerListener
+{
+    std::function<void()> callback;
+    void controllableFeedbackUpdate(ControllableContainer*, Controllable*) override { callback(); }
+};
+
 static void testParameterDeletion()
 {
     for (int mode = 0; mode < 4; ++mode)
@@ -169,6 +175,20 @@ static void testQueuedParameterDestruction()
     pumpMessages(60);
     destroyDuringDelivery.join();
     check(waitedForDelivery && destroyed.load(), "worker destruction waits for message-thread notification to finish");
+}
+
+static void testReentrantContainerFeedback()
+{
+    auto container = std::make_unique<ControllableContainer>("Values");
+    auto* value = container->addFloatParameter("Axis", "", 0);
+    FeedbackCallback deletingListener, followingListener;
+    int followingCalls = 0;
+    deletingListener.callback = [&] { container.reset(); };
+    followingListener.callback = [&] { ++followingCalls; };
+    container->addControllableContainerListener(&deletingListener);
+    container->addControllableContainerListener(&followingListener);
+    value->setValue(1);
+    check(container == nullptr && followingCalls == 0, "feedback stops when the value and its container are deleted");
 }
 
 static void testRouterValuesCannotBeAddedManually()
@@ -327,6 +347,7 @@ int main(int argc, char** argv)
         {
             testParameterDeletion();
             testQueuedParameterDestruction();
+            testReentrantContainerFeedback();
             testRouterValuesCannotBeAddedManually();
             testDashboardMenuLifetime();
             testAudioModuleDestruction();
