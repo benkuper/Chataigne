@@ -107,6 +107,24 @@ static void testAudioModuleDestruction()
     }
 }
 
+static void testRouterValuesCannotBeAddedManually()
+{
+    ModuleRouter router;
+    GenericManagerEditor<ModuleRouterValue> editor(&router.sourceValues, true);
+    PopupMenu menu;
+    editor.addPopupMenuItems(&menu);
+    check(menu.getNumItems() == 0, "router source values do not expose Add or Paste");
+    editor.handleMenuSelectedID(1101);
+    check(editor.addItemFromMenu(true) == nullptr && router.sourceValues.createItem() == nullptr,
+        "router rejects an add action without a source");
+
+    Module source("Source");
+    auto* value = source.valuesCC.addFloatParameter("Source value", "", 0);
+    router.setSourceModule(&source);
+    check(router.getRouterValueForControllable(value) != nullptr, "a real source still creates its router values");
+    router.setSourceModule(nullptr);
+}
+
 static void testPresetInterpolation()
 {
     CVGroup group;
@@ -208,6 +226,7 @@ int main(int argc, char** argv)
         else
         {
             testParameterDeletion();
+            testRouterValuesCannotBeAddedManually();
             testAudioModuleDestruction();
             testPresetInterpolation();
             std::cout << "Crash lifetime regression tests passed\n";

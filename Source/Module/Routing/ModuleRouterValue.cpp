@@ -9,17 +9,17 @@
 */
 
 ModuleRouterValue::ModuleRouterValue(Controllable * _sourceValue, int _index) :
-	BaseItem(_sourceValue->niceName),
+	BaseItem(_sourceValue != nullptr ? _sourceValue->niceName : String("Source Value")),
 	valueIndex(_index),
 	sourceValue(_sourceValue),
 	outModule(nullptr),
 	forceDisabled(false)
 {
-	jassert(sourceValue != nullptr);
-
 	saveAndLoadName = true;
 	showInspectorOnSelect = false;
+	userCanRemove = false;
 
+	if (sourceValue == nullptr) return;
 	if (enabled->boolValue())
 	{
 		if (sourceValue->type == Controllable::TRIGGER) ((Trigger *)sourceValue.get())->addTriggerListener(this);
@@ -30,7 +30,6 @@ ModuleRouterValue::ModuleRouterValue(Controllable * _sourceValue, int _index) :
 		else ((Parameter *)sourceValue.get())->removeParameterListener(this);
 	}
 
-	userCanRemove = false;
 }
 
 ModuleRouterValue::~ModuleRouterValue()

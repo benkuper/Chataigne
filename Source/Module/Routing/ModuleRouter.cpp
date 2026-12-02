@@ -18,6 +18,8 @@ ModuleRouter::ModuleRouter() :
 	routerController(nullptr)
 {
 	sourceValues.userCanAddItemsManually = false;
+	// A router value can only be created from an actual source control.
+	sourceValues.customCreateItemFunc = []() -> ModuleRouterValue* { return nullptr; };
 	selectAllValues = addTrigger("Select All", "Select all values for routing");
 	deselectAllValues = addTrigger("Deselect All", "Deselect all values");
 	routeAllValues = addTrigger("Route All", "Immediately trigger all enabled routes");
@@ -61,6 +63,7 @@ void ModuleRouter::setSourceModule(Module * m)
 		int index = 0;
 		for (auto &c : values)
 		{
+			if (c == nullptr) continue;
 			ModuleRouterValue * mrv = new ModuleRouterValue(c, index++);
 			sourceValues.addItem(mrv, var(), false);
 			mrv->forceDisabled = !enabled->boolValue();
