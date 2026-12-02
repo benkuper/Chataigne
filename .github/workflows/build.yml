@@ -235,6 +235,7 @@ jobs:
 
       - name: Verify the returned installer signature
         if: steps.settings.outputs.enabled == 'true'
+        timeout-minutes: 3
         shell: powershell
         env:
           EXPECTED_THUMBPRINT: ${{ vars.SIGNPATH_TEST_CERT_THUMBPRINT }}
@@ -242,20 +243,24 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $installer = 'signpath-signed/Chataigne-win-x64-signpath-test.exe'
-          $cert = (Get-AuthenticodeSignature -LiteralPath $installer).SignerCertificate
+          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Resolve-Path -LiteralPath $installer).Path)
           $expected = $env:EXPECTED_THUMBPRINT -replace '\s', ''
-          if (!$cert -or $cert.Thumbprint -ne $expected -or $cert.Subject -ne $cert.Issuer) {
+          if ($cert.Thumbprint -ne $expected -or $cert.Subject -ne $cert.Issuer) {
             throw 'Installer is not signed with the expected self-signed test certificate.'
           }
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Test certificate trust requires a disposable GitHub-hosted runner.' }
+          # The CurrentUser root store can prompt for consent in a headless job.
           # Trust only the pinned public certificate, only on this disposable runner.
-          $root = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
+          $root = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
           $added = $false
           $root.Open('ReadWrite')
           try {
+            Write-Host 'Trusting the pinned signer on the disposable runner.'
             if ($cert.Thumbprint -notin $root.Certificates.Thumbprint) {
               $root.Add($cert)
               $added = $true
             }
+            Write-Host 'Running Windows Authenticode verification.'
             $signature = Get-AuthenticodeSignature -LiteralPath $installer
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $expected) {
               throw "Authenticode verification failed: $($signature.Status) ($($signature.StatusMessage))."
