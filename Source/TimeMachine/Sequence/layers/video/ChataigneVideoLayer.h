@@ -14,10 +14,20 @@
 #include <cstdint>
 
 class ChataigneSequence;
+class ChataigneVideoLayer;
 namespace CompositionRenderer { class SharedTextureOutput; }
 
+class ChataigneVideoLayerListener
+{
+public:
+	virtual ~ChataigneVideoLayerListener() {}
+	virtual void targetAudioModuleChanged(ChataigneVideoLayer*) {}
+};
+
 class ChataigneVideoLayer :
-	public VideoLayer
+	public VideoLayer,
+	public ModuleManager::ManagerListener,
+	public AudioModule::AudioModuleListener
 {
 public:
 	ChataigneVideoLayer(ChataigneSequence* sequence, var params);
@@ -31,6 +41,10 @@ public:
 	void updateNDIOutput();
 	void syncPlaybackState() override;
 
+	AudioModule* audioModule = nullptr;
+	void setAudioModule(AudioModule* newModule);
+	void applyAudioModuleToPlayers();
+
 	BoolParameter* spoutOutput;
 	StringParameter* spoutName;
 	IntParameter* spoutWidth;
@@ -40,6 +54,18 @@ public:
 	void updateSharedTextureOutput();
 	void onContainerParameterChangedInternal(Parameter* p) override;
 	void afterLoadJSONDataInternal() override;
+	void clearItem() override;
+
+	void itemAdded(Module* m) override;
+	void itemsAdded(Array<Module*> modules) override;
+	void itemRemoved(Module* m) override;
+	void itemsRemoved(Array<Module*> modules) override;
+	void audioModuleWillBeDestroyed(AudioModule* module) override;
+
+	float getVolumeFactor() override;
+
+	var getJSONData(bool includeNonOverriden = false) override;
+	void loadJSONDataInternal(var data) override;
 
 	// Factory : provides the mpv-backed engine for the base VideoLayer.
 	virtual VideoPlayerEngine* createVideoPlayer() override;
@@ -51,6 +77,10 @@ public:
 	static ChataigneVideoLayer* create(Sequence* sequence, var params) { return new ChataigneVideoLayer((ChataigneSequence*)sequence, params); }
 
 	virtual String getTypeString() const override { return "Video"; }
+
+	ListenerList<ChataigneVideoLayerListener> videoLayerListeners;
+	void addVideoLayerListener(ChataigneVideoLayerListener* l) { videoLayerListeners.add(l); }
+	void removeVideoLayerListener(ChataigneVideoLayerListener* l) { videoLayerListeners.remove(l); }
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChataigneVideoLayer)
 };

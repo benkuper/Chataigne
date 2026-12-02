@@ -85,6 +85,17 @@ private:
         int frameRate = 30000;
         double audioFraction = 0;
         std::chrono::steady_clock::time_point nextDue;
+        // Audio is paced independently of video so low FPS does not chunk PCM.
+        std::chrono::steady_clock::time_point nextAudioDue;
+
+        // Double-buffered BGRA for NDIlib_send_send_video_async_v2 (buffer must
+        // stay alive until the next async/sync call).
+        juce::HeapBlock<juce::uint8> videoBuffers[2];
+        size_t videoBufferCapacity[2] { 0, 0 };
+        int videoBufferIndex = 0;
+        int videoWidth = 0;
+        int videoHeight = 0;
+        int videoRowBytes = 0;
     };
 
     struct AudioSource
@@ -115,7 +126,7 @@ private:
     void configureSenders(const std::vector<OutputConfig>& wanted);
     void destroySender(SenderState& s);
     void sendLatestFrame(uint64_t id, SenderState& s);
-    void sendLatestAudio(uint64_t id, SenderState& s);
+    void sendLatestAudio(uint64_t id, SenderState& s, int frames);
     void enqueueAudio(const void* source, uint64_t routeId,
         const float* samples, int frames, int sampleRate);
     void forgetAudio(const void* source);

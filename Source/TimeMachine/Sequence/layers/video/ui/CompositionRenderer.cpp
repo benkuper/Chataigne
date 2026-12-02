@@ -807,7 +807,8 @@ void CompositionRenderer::CompositionSurface::showGL()
 		shownSurfaces.addIfNotAlreadyThere(this);
 	}
 
-	startTimerHz(60);
+	if (uiRepaintEnabled)
+		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
 
 void CompositionRenderer::CompositionSurface::hideGL()
@@ -958,11 +959,31 @@ void CompositionRenderer::CompositionSurface::resized()
 	// Nothing to do here : the next GL frame picks up the new size.
 }
 
+void CompositionRenderer::CompositionSurface::setReadbackIntervalMs(int ms)
+{
+	readbackIntervalMs.store(jlimit(8, 250, ms), std::memory_order_relaxed);
+}
+
+int CompositionRenderer::CompositionSurface::getReadbackIntervalMs() const
+{
+	return readbackIntervalMs.load(std::memory_order_relaxed);
+}
+
+void CompositionRenderer::CompositionSurface::setUIRepaintEnabled(bool enabled)
+{
+	uiRepaintEnabled = enabled;
+	if (!enabled)
+		stopTimer();
+	else if (isShown)
+		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
+}
+
 void CompositionRenderer::CompositionSurface::timerCallback()
 {
 	// Repaint at a capped rate ; paint() picks up whatever image the holder
 	// thread read back most recently.
-	repaint();
+	if (uiRepaintEnabled)
+		repaint();
 }
 
 void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& cues)
@@ -973,9 +994,12 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 
 	// Cap the CPU read-backs while the holder repaints continuously.
 	// Per-surface throttle : a shared static would starve every other surface.
+	// Interval is configurable so NDI can match its send FPS instead of always
+	// paying for ~60 Hz glReadPixels.
 	{
 		const uint32 now = (uint32) Time::getMillisecondCounter();
-		if (lastReadbackTime != 0 && now - lastReadbackTime < 16) return;
+		const uint32 minInterval = (uint32) jmax(8, readbackIntervalMs.load(std::memory_order_relaxed));
+		if (lastReadbackTime != 0 && now - lastReadbackTime < minInterval) return;
 		lastReadbackTime = now;
 	}
 
@@ -1087,35 +1111,42 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		src = featherDst;
 	}
 
-	// 5) Read the final composite back to a CPU image the component paints.
+	// 5) Read the final composite back to a persistent CPU buffer.
 	{
 		glBindFramebuffer(GL_FRAMEBUFFER, src->getFrameBufferID());
 		glPixelStorei(GL_PACK_ALIGNMENT, 4);
 
-		// One whole-FBO read-back, then flip rows while copying.
-		// (Per-row glReadPixels calls are far slower.)
 		const GLsizei rowBytes = w * 4;
-		HeapBlock<uint8> raw;
-		raw.malloc((size_t) rowBytes * h);
-		// GL_BGRA byte order == JUCE Image::ARGB native memory layout on
-		// little-endian (B,G,R,A), so no per-pixel channel swap is needed.
-		glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, raw);
-
-		Image img(Image::ARGB, w, h, false);
+		const size_t bytes = (size_t) rowBytes * (size_t) h;
+		if (pixelCapacity < bytes)
 		{
-			Image::BitmapData bd(img, Image::BitmapData::readWrite);
-
-			for (int y = 0; y < h; ++y)
-			{
-				// glReadPixels returns rows bottom-up, so copy into the image flipped.
-				const uint8* srcRow = raw + rowBytes * (h - 1 - y);
-				memcpy(bd.getLinePointer(y), srcRow, (size_t) rowBytes);
-			}
+			pixelBuffer.malloc(bytes);
+			pixelCapacity = bytes;
 		}
+
+		// GL_BGRA == little-endian ARGB channel order for JUCE Images.
+		glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, pixelBuffer.getData());
 
 		{
 			const ScopedLock l(imageLock);
-			latestImage = img;
+			pixelWidth = w;
+			pixelHeight = h;
+			pixelRowBytes = rowBytes;
+
+			// Preview / monitor panels need a top-down Image. NDI heads skip this
+			// flip and use captureLatestBGRA() with a negative line stride.
+			if (uiRepaintEnabled)
+			{
+				if (!latestImage.isValid() || latestImage.getWidth() != w || latestImage.getHeight() != h)
+					latestImage = Image(Image::ARGB, w, h, false);
+
+				Image::BitmapData bd(latestImage, Image::BitmapData::writeOnly);
+				for (int y = 0; y < h; ++y)
+				{
+					const uint8* srcRow = pixelBuffer.getData() + rowBytes * (h - 1 - y);
+					memcpy(bd.getLinePointer(y), srcRow, (size_t) rowBytes);
+				}
+			}
 		}
 	}
 
@@ -1185,4 +1216,32 @@ juce::Image CompositionRenderer::CompositionSurface::getLatestImage()
 {
 	const ScopedLock l(imageLock);
 	return latestImage;
+}
+
+bool CompositionRenderer::CompositionSurface::getLatestBGRASize(int& width, int& height, int& rowBytes)
+{
+	const ScopedLock l(imageLock);
+	if (pixelWidth <= 0 || pixelHeight <= 0 || pixelBuffer.getData() == nullptr)
+		return false;
+	width = pixelWidth;
+	height = pixelHeight;
+	rowBytes = pixelRowBytes;
+	return true;
+}
+
+bool CompositionRenderer::CompositionSurface::copyLatestBGRATo(uint8* dest, size_t destBytes, int& width, int& height, int& rowBytes)
+{
+	const ScopedLock l(imageLock);
+	if (dest == nullptr || pixelWidth <= 0 || pixelHeight <= 0 || pixelBuffer.getData() == nullptr)
+		return false;
+
+	const size_t bytes = (size_t) pixelRowBytes * (size_t) pixelHeight;
+	if (destBytes < bytes)
+		return false;
+
+	memcpy(dest, pixelBuffer.getData(), bytes);
+	width = pixelWidth;
+	height = pixelHeight;
+	rowBytes = pixelRowBytes;
+	return true;
 }
