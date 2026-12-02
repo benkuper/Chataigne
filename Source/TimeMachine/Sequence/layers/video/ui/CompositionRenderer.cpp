@@ -308,7 +308,9 @@ void CompositionRenderer::updateActiveCues()
 		cue.outputId = outputId;
 
 		const double sourceTime = engine->getPosition();
-		if (engine->isFileLoaded() && filePath == clip->filePath->stringValue()
+		// Thumbnail readbacks must not run on the play path (see renderLayers).
+		if (engine->isFileLoaded() && !engine->isPlaying()
+			&& filePath == clip->filePath->stringValue()
 			&& sourceTime >= 0.0 && clip->needsThumbnail(sourceTime))
 		{
 			cue.thumbnailTime = sourceTime;
@@ -361,16 +363,6 @@ void CompositionRenderer::removePlayer(VideoPlayerEngine* player)
 static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 {
 
-	// Report transitions only : the holder repaints continuously.
-	{
-		static int lastCueCount = -1;
-		if (cues.size() != lastCueCount)
-		{
-			lastCueCount = cues.size();
-			NLOG("Video", "Compositor : " << cues.size() << " active cue(s)");
-		}
-	}
-
 	// Drop framebuffers of layers that are no longer active.
 	{
 		const ScopedLock l(layerFBOLock);
@@ -421,11 +413,15 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 			entry->fbo.initialise(VideoGLContext::getInstance()->context, w, h);
 		}
 
+		// Always render while the engine is active. Skipping renderGL during seek
+		// (hold-frame) stopped mpv swap/update and froze video for ~1–2s while
+		// CoreAudio kept going — matching "few frames, freeze, then audio hitch".
 		engine->renderGL(entry->fbo);
 
-		// The VLC backend fed clip thumbnails from decoded frames. Capture only
-		// sparse mpv frames so timeline previews remain available after the merge.
-		if (c.cacheThumbnail)
+		// Never glReadPixels during playback: a full-res readback on the holder
+		// GL thread stalls compositing (video freezes, audio continues, then both
+		// hitch when the pipeline catches up). Capture only while paused/scrubbing.
+		if (c.cacheThumbnail && !engine->isPlaying())
 		{
 			if (entry->thumbnailClip != c.clip)
 			{
@@ -1006,12 +1002,7 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 	if (vidHolder == nullptr) return;
 
 	{
-		if (!reportedFirstFrame)
-		{
-			reportedFirstFrame = true;
-			NLOG("Video", "Composition surface first frame : " << w << "x" << h
-				<< (layerFilter != nullptr ? " [preview]" : " [composition]"));
-		}
+		reportedFirstFrame = true;
 	}
 
 	// (Re)size the ping-pong targets to this surface.
