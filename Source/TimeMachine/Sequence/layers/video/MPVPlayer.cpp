@@ -48,12 +48,6 @@ namespace {
 	constexpr int kMaskAll = kMaskDuration | kMaskWidth | kMaskHeight | kMaskChannels;
 }
 
-static bool isModuleAlive(Module* m)
-{
-	if (m == nullptr || ModuleManager::getInstanceWithoutCreating() == nullptr) return false;
-	return ModuleManager::getInstance()->items.contains(m);
-}
-
 class MPVDeferredCleaner final : private Timer
 {
 public:
@@ -230,8 +224,7 @@ void MPVPlayer::clear()
 		pipeThread.reset();
 	}
 
-	tearDownAudioGraph();
-	targetAudioModule = nullptr;
+	detachFromAudioModule();
 
 	if (mpv_gl)
 	{
@@ -306,8 +299,7 @@ void MPVPlayer::abandonForProcessExit()
 		pipeThread.reset();
 	}
 
-	tearDownAudioGraph();
-	targetAudioModule = nullptr;
+	detachFromAudioModule();
 }
 
 void MPVPlayer::setupMPV()
@@ -774,23 +766,21 @@ AudioProcessor* MPVPlayer::getAudioProcessor()
 
 void MPVPlayer::tearDownAudioGraph()
 {
-	// Drop the published pointer first so the pipe thread stops calling into the
-	// processor before the graph deletes it (buffer-size changes hit this path).
-	VideoAudioProcessor* dying = audioProcessor;
-	audioProcessor = nullptr;
-
-	if (audioModuleResolved != nullptr)
+	// Wait for any pipe write that already acquired the processor, and stop
+	// publishing it before the graph can release its node.
 	{
-		if (audioListenerRegistered)
-		{
-			if (isModuleAlive(audioModuleResolved))
-				audioModuleResolved->removeAudioModuleListener(this);
-			audioListenerRegistered = false;
-		}
-		if (dying != nullptr && isModuleAlive(audioModuleResolved))
-			audioModuleResolved->graph.removeNode(audioNodeID);
-		audioModuleResolved = nullptr;
+		const ScopedLock lock(pipeProcessorLock);
+		audioProcessor = nullptr;
 	}
+	if (auto* module = std::exchange(audioModuleResolved, nullptr))
+		if (!module->isBeingDestroyed) module->graph.removeNode(audioNodeID);
+}
+
+void MPVPlayer::detachFromAudioModule()
+{
+	tearDownAudioGraph();
+	if (auto* module = std::exchange(targetAudioModule, nullptr))
+		module->removeAudioModuleListener(this);
 }
 
 void MPVPlayer::setTargetAudioModule(AudioModule* module)
@@ -801,11 +791,16 @@ void MPVPlayer::setTargetAudioModule(AudioModule* module)
 	if (targetAudioModule == module)
 		return;
 
-	tearDownAudioGraph();
+	detachFromAudioModule();
 	targetAudioModule = module;
 
-	if (targetAudioModule != nullptr && targetAudioModule->currentSampleRate > 0)
-		pcmSampleRate.store((int)targetAudioModule->currentSampleRate, std::memory_order_relaxed);
+	if (targetAudioModule != nullptr)
+	{
+		// Track the target even when CoreAudio bypasses the JUCE graph.
+		targetAudioModule->addAudioModuleListener(this);
+		if (targetAudioModule->currentSampleRate > 0)
+			pcmSampleRate.store((int)targetAudioModule->currentSampleRate, std::memory_order_relaxed);
+	}
 
 	refreshAudioBackend();
 }
@@ -945,14 +940,12 @@ void MPVPlayer::setupAudio()
 		tearDownAudioGraph();
 		audioNodeID = AudioProcessorGraph::NodeID(am->uidIncrement++);
 		std::unique_ptr<VideoAudioProcessor> processor(new VideoAudioProcessor(this));
-		audioProcessor = processor.get();
-		am->graph.addNode(std::move(processor), audioNodeID);
+		auto node = am->graph.addNode(std::move(processor), audioNodeID);
+		if (node == nullptr) return;
 		audioModuleResolved = am;
-
-		if (!audioListenerRegistered)
 		{
-			am->addAudioModuleListener(this);
-			audioListenerRegistered = true;
+			const ScopedLock lock(pipeProcessorLock);
+			audioProcessor = static_cast<VideoAudioProcessor*>(node->getProcessor());
 		}
 	}
 	else
@@ -1008,16 +1001,9 @@ void MPVPlayer::audioSetupChanged()
 
 void MPVPlayer::audioModuleWillBeDestroyed(AudioModule* module)
 {
-	// The owning VideoLayer clears its selection; just detach the graph node here
-	// so we do not touch the dying module after this callback returns.
-	if (module == audioModuleResolved || module == targetAudioModule)
-	{
-		if (audioListenerRegistered && module == audioModuleResolved)
-			audioListenerRegistered = false; // module is removing us
-		audioModuleResolved = nullptr;
-		audioProcessor = nullptr;
-		targetAudioModule = nullptr;
-	}
+	// The owning VideoLayer clears its selection and switches the backend.
+	// Detach here even if that layer has already handed us to the cleaner.
+	if (module == targetAudioModule) detachFromAudioModule();
 }
 
 
@@ -1391,43 +1377,50 @@ void MPVPlayer::AudioPipeThread::run()
 	{
 		if (owner == nullptr || stagingCount < 2) return false;
 
-		const int framesAvailable = (int)(stagingCount / 2);
-		const bool hasSoundCard = owner->audioProcessor != nullptr;
-		int toSend = framesAvailable;
-
-		if (hasSoundCard)
+		bool hasSoundCard;
+		float* interleaved;
+		int accepted;
 		{
-			const int freeFrames = owner->audioProcessor->getFreeFrames();
-			if (freeFrames <= 0) return false;
-			toSend = jmin(toSend, freeFrames);
-		}
-		else
-		{
-			// Wall-clock gate: don't deliver early, but never sleep here — the
-			// outer loop must keep draining the OS FIFO so mpv does not block.
-			const auto now = std::chrono::steady_clock::now();
-			if (now < nextAudioDue) return false;
-			toSend = jmin(toSend, jmax(256, owner->pcmSampleRate.load(std::memory_order_relaxed) / 50));
-		}
+			const ScopedLock lock(owner->pipeProcessorLock);
+			const int framesAvailable = (int)(stagingCount / 2);
+			auto* processor = owner->audioProcessor;
+			hasSoundCard = processor != nullptr;
+			int toSend = framesAvailable;
 
-		if (toSend <= 0) return false;
+			if (hasSoundCard)
+			{
+				const int freeFrames = processor->getFreeFrames();
+				if (freeFrames <= 0) return false;
+				toSend = jmin(toSend, freeFrames);
+			}
+			else
+			{
+				// Wall-clock gate: don't deliver early, but never sleep here — the
+				// outer loop must keep draining the OS FIFO so mpv does not block.
+				const auto now = std::chrono::steady_clock::now();
+				if (now < nextAudioDue) return false;
+				toSend = jmin(toSend, jmax(256, owner->pcmSampleRate.load(std::memory_order_relaxed) / 50));
+			}
 
-		// Contiguous slice from the ring (may be shorter than toSend).
-		const int contiguousFrames = (int)jmin((size_t)toSend, (stagingCap - stagingRead) / 2);
-		if (contiguousFrames <= 0)
-		{
-			// Wrap pointer to 0 when a single float would remain unaligned.
-			if (stagingRead + 1 >= stagingCap && stagingCount >= 2)
-				stagingRead = 0;
-			return false;
-		}
+			if (toSend <= 0) return false;
 
-		float* interleaved = stagingBuffer.data() + stagingRead;
-		int accepted = contiguousFrames;
-		if (hasSoundCard)
-		{
-			accepted = owner->audioProcessor->onAudioPlay(interleaved, (unsigned int)contiguousFrames, 0);
-			if (accepted <= 0) return false;
+			// Contiguous slice from the ring (may be shorter than toSend).
+			const int contiguousFrames = (int)jmin((size_t)toSend, (stagingCap - stagingRead) / 2);
+			if (contiguousFrames <= 0)
+			{
+				// Wrap pointer to 0 when a single float would remain unaligned.
+				if (stagingRead + 1 >= stagingCap && stagingCount >= 2)
+					stagingRead = 0;
+				return false;
+			}
+
+			interleaved = stagingBuffer.data() + stagingRead;
+			accepted = contiguousFrames;
+			if (hasSoundCard)
+			{
+				accepted = processor->onAudioPlay(interleaved, (unsigned int)contiguousFrames, 0);
+				if (accepted <= 0) return false;
+			}
 		}
 
 		const uint64_t route = owner->ndiRouteId.load(std::memory_order_relaxed);

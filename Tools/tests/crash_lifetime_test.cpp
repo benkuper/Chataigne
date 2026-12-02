@@ -1,5 +1,6 @@
 #include "MainIncludes.h"
 #include "TimeMachine/TimeMachineIncludes.h"
+#include "TimeMachine/Sequence/layers/video/MPVPlayer.h"
 #include "Common/Command/BaseCommandHandler.h"
 #include "Module/ModuleCommandTester.h"
 #include <iostream>
@@ -264,9 +265,17 @@ static void testAudioCommandTeardown()
     audio->commandTester->setCommand(audio->getCommandDefinitionFor("", "Play audio file"));
     check(dynamic_cast<PlayAudioFileCommand*>(audio->commandTester->command.get()) != nullptr,
         "sound card command tester has a live command before File New");
+
+    MPVPlayer player;
+    audio->currentSampleRate = 48000;
+    player.setTargetAudioModule(audio);
+    player.setupAudio();
+    check(player.getAudioProcessor() != nullptr, "video player has an audio graph node before File New");
     Engine::mainEngine->createNewGraph();
     check(survivingCommand->audioModule == nullptr && survivingCommand->currentProcessor == nullptr,
         "File New detaches surviving commands before destroying the audio graph");
+    check(player.targetAudioModule == nullptr && player.getAudioProcessor() == nullptr,
+        "File New detaches an MPV player that outlives its audio graph");
     survivingCommand.reset();
     pumpMessages(30);
 }

@@ -144,12 +144,12 @@ public:
 	std::atomic<bool> pipeStagingReset{ false };
 
 	// Audio Processor Graph
+	CriticalSection pipeProcessorLock;
 	AudioProcessorGraph::NodeID audioNodeID;
 	VideoAudioProcessor* audioProcessor = nullptr;
 	AudioModule* audioModuleResolved = nullptr;
 	// Layer-selected Sound Card target. nullptr = no local audio module.
 	AudioModule* targetAudioModule = nullptr;
-	bool audioListenerRegistered = false;
 	bool usingAudioPipe = false;
 	bool usingCoreAudio = false;
 	// One-shot per loadfile: applying CoreAudio (or cycling ao) can re-fire
@@ -161,6 +161,7 @@ public:
 	std::atomic<int> pcmSampleRate { 48000 };
 
 	void setTargetAudioModule(AudioModule* module);
+	void detachFromAudioModule();
 	void setNdiRouteId(uint64_t id);
 	void tearDownAudioGraph();
 	void setupAudio();
