@@ -125,6 +125,42 @@ static void testRouterValuesCannotBeAddedManually()
     router.setSourceModule(nullptr);
 }
 
+static void testDashboardMenuLifetime()
+{
+    auto* dashboards = DashboardManager::getInstance();
+    dashboards->editMode->setValue(true);
+    auto* dashboard = dashboards->addItem(new Dashboard(), var(), false);
+    DashboardManagerView view("Dashboards", dashboards);
+    view.setCurrentDashboard(dashboard);
+    auto* canvas = view.currentItemManagerUI.get();
+    check(canvas != nullptr, "dashboard canvas is available");
+
+    auto finishMenu = [](int result)
+    {
+        auto* modal = ModalComponentManager::getInstance()->getModalComponent(0);
+        check(modal != nullptr, "dashboard menu is open");
+        modal->exitModalState(result);
+    };
+
+    canvas->showMenuAndAddItem(false, { 10, 10 });
+    finishMenu(-2);
+    pumpMessages(30);
+    check(dashboard->itemManager.items.size() == 1
+        && dynamic_cast<DashboardCommentItem*>(dashboard->itemManager.items[0]) != nullptr, "dashboard can still add a comment");
+
+    canvas->showMenuAndAddItem(false, { 10, 10 });
+    finishMenu(-2);
+    dashboards->removeItems({ dashboard }, false);
+    check(view.currentItemManagerUI == nullptr && view.currentDashboard == nullptr, "bulk removal drops the old canvas");
+    pumpMessages(30);
+
+    auto manager = std::make_unique<DashboardItemManager>();
+    auto orphanedCanvas = std::make_unique<DashboardItemManagerUI>(manager.get());
+    manager.reset();
+    orphanedCanvas->showMenuAndAddItem(false, { 10, 10 });
+    check(ModalComponentManager::getInstance()->getModalComponent(0) == nullptr, "a removed manager cannot open a dashboard menu");
+}
+
 static void testPresetInterpolation()
 {
     CVGroup group;
@@ -227,6 +263,7 @@ int main(int argc, char** argv)
         {
             testParameterDeletion();
             testRouterValuesCannotBeAddedManually();
+            testDashboardMenuLifetime();
             testAudioModuleDestruction();
             testPresetInterpolation();
             std::cout << "Crash lifetime regression tests passed\n";
