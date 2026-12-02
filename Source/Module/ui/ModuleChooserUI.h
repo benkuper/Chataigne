@@ -24,6 +24,9 @@ public:
 	virtual ~ModuleChooserUI();
 
 	bool includeCVModule;
+	// When true, the combo starts with a "None" entry (item id -1) so the user
+	// can clear the selection. Callers that enable this should handle nullptr.
+	bool allowNone = false;
 	std::function<bool(Module *)> filterModuleFunc;
 
 	void buildModuleBox();

@@ -91,8 +91,19 @@ namespace CompositionRenderer
 		// Optional filtering (preview panel).
 		Sequence* sequenceFilter = nullptr;
 		VideoLayer* layerFilter = nullptr;
-		// 0 = full composition; other values are stable NDIOutput runtime IDs.
+		// VideoRouteId of the destination to show. With lockOutputFilter, 0 = none.
 		uint64_t outputFilter = 0;
+		bool lockOutputFilter = false; // true: match outputFilter only; false: 0 = unrestricted
+
+		// Minimum milliseconds between CPU read-backs on the holder GL thread.
+		// Preview keeps ~16; NDI/OMT should match their output FPS so unused
+		// glReadPixels are not done at 60 Hz while sending at 15–30.
+		void setReadbackIntervalMs(int ms);
+		int getReadbackIntervalMs() const;
+
+		// NDI/OMT heads are not on-screen Components : skip the 60 Hz UI timer
+		// and the CPU row-flip used only for JUCE painting.
+		void setUIRepaintEnabled(bool enabled);
 
 		// Message thread. Starts or stops inclusion in the composition.
 		void showGL();
@@ -102,6 +113,12 @@ namespace CompositionRenderer
 		// back into latestImage (painted on the message thread).
 		void renderSurfaceGL(const juce::Array<Cue>& cues);
 		juce::Image getLatestImage();
+
+		// Latest BGRA pixels in GL order (bottom row first). For NDI, point at
+		// the last row with a negative line stride to avoid a CPU flip.
+		bool getLatestBGRASize(int& width, int& height, int& rowBytes);
+		// dest must already be large enough (rowBytes*height); returns false if empty/too small.
+		bool copyLatestBGRATo(juce::uint8* dest, size_t destBytes, int& width, int& height, int& rowBytes);
 
 		void paint(juce::Graphics& g) override;
 		void resized() override;
@@ -149,9 +166,18 @@ namespace CompositionRenderer
 		juce::Image latestImage;
 		juce::CriticalSection imageLock;
 
+		// Persistent GL read-back (BGRA, bottom-up). Avoids per-frame malloc.
+		juce::HeapBlock<juce::uint8> pixelBuffer;
+		size_t pixelCapacity = 0;
+		int pixelWidth = 0;
+		int pixelHeight = 0;
+		int pixelRowBytes = 0;
+
 		// Per-surface read-back throttle (holder thread) : caps CPU read-backs
 		// while the holder composites continuously.
 		uint32 lastReadbackTime = 0;
+		std::atomic<int> readbackIntervalMs { 16 };
+		bool uiRepaintEnabled = true;
 
 		JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompositionSurface)
 	};

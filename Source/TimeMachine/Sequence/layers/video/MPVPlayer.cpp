@@ -14,9 +14,12 @@
 #include "MPVPlayer.h"
 #include "Module/modules/video/NDIOutModule.h"
 #include <chrono>
+#include <cstring>
 #if !JUCE_WINDOWS
+#include <cerrno>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -26,7 +29,6 @@
 #include <map>
 #include <vector>
 #include <memory>
-#include <cstring>
 
 using namespace juce;
 using namespace juce::gl;
@@ -37,23 +39,13 @@ namespace {
 	constexpr uint64_t kReqHeight = 3;
 	constexpr uint64_t kReqChannels = 4;
 	constexpr uint64_t kReqShutdownStop = 5;
+	constexpr uint64_t kReqSampleRate = 6;
 
 	constexpr int kMaskDuration = 1 << 0;
 	constexpr int kMaskWidth = 1 << 1;
 	constexpr int kMaskHeight = 1 << 2;
 	constexpr int kMaskChannels = 1 << 3;
 	constexpr int kMaskAll = kMaskDuration | kMaskWidth | kMaskHeight | kMaskChannels;
-}
-
-static AudioModule* findAudioModule()
-{
-	if (ModuleManager::getInstanceWithoutCreating() == nullptr) return nullptr;
-	for (auto& m : ModuleManager::getInstance()->items)
-	{
-		AudioModule* am = dynamic_cast<AudioModule*>(m);
-		if (am != nullptr) return am;
-	}
-	return nullptr;
 }
 
 static bool isModuleAlive(Module* m)
@@ -210,13 +202,10 @@ MPVPlayer::MPVPlayer()
 		.getChildFile("chataigne_mpv_audio_" + uuid.toString()).getFullPathName();
 #endif
 
-	// 2. Start Pipe Thread (Must happen before MPV connects)
+	// 2. Start the pipe drain before MPV can open ao=pcm. Even on the macOS
+	// CoreAudio path the thread must be alive: enabling NDI switches to PCM at
+	// runtime, and opening ao=pcm with no FIFO reader blocks the UI thread.
 	pipeThread.reset(new AudioPipeThread(this, uniquePipePath));
-
-	// Start the drain unconditionally : even with no Sound Card module the pipe
-	// must always be consumed, otherwise MPV's ao=pcm write blocks as soon as the
-	// 64k pipe buffer fills (~170ms of audio) and playback freezes on one frame.
-	// The run() loop already drops the data when audioProcessor is null.
 	pipeThread->startThread();
 
 	setupMPV();
@@ -241,20 +230,8 @@ void MPVPlayer::clear()
 		pipeThread.reset();
 	}
 
-	if (audioModuleResolved != nullptr)
-	{
-		if (audioListenerRegistered)
-		{
-			if (isModuleAlive(audioModuleResolved))
-				audioModuleResolved->removeAudioModuleListener(this);
-			audioListenerRegistered = false;
-		}
-
-		if (audioProcessor != nullptr && isModuleAlive(audioModuleResolved))
-			audioModuleResolved->graph.removeNode(audioNodeID);
-		audioModuleResolved = nullptr;
-	}
-	audioProcessor = nullptr;
+	tearDownAudioGraph();
+	targetAudioModule = nullptr;
 
 	if (mpv_gl)
 	{
@@ -329,16 +306,8 @@ void MPVPlayer::abandonForProcessExit()
 		pipeThread.reset();
 	}
 
-	if (audioModuleResolved != nullptr)
-	{
-		if (isModuleAlive(audioModuleResolved))
-		{
-			audioModuleResolved->removeAudioModuleListener(this);
-			audioModuleResolved->graph.removeNode(audioNodeID);
-		}
-		audioModuleResolved = nullptr;
-	}
-	audioProcessor = nullptr;
+	tearDownAudioGraph();
+	targetAudioModule = nullptr;
 }
 
 void MPVPlayer::setupMPV()
@@ -361,11 +330,23 @@ void MPVPlayer::setupMPV()
 	// active decoder and has nowhere useful to go.
 	setOption("terminal", "no");
 	mpv_set_option_string(mpv, "vo", "libmpv");
-	mpv_set_option_string(mpv, "force-window", "yes");
+	// Embedded render API: force-window=yes opens a VO before mpv_gl exists and
+	// fatals with "No render context set" (crash / crash-handler recursion).
+	mpv_set_option_string(mpv, "force-window", "no");
 	mpv_set_option_string(mpv, "hr-seek", "yes");
 	mpv_set_option_string(mpv, "hr-seek-framedrop", "yes");
 	mpv_set_option_string(mpv, "keep-open", "yes");
 	mpv_set_option_string(mpv, "keep-open-pause", "yes");
+	// Embedded libmpv: never block the GL thread on the display/audio clock.
+	setOption("video-timing-offset", "0");
+	setOption("video-sync", "audio");
+	setOption("framedrop", "vo");
+	setOption("opengl-swapinterval", "0");
+	// Keep decoding while paused so Play does not wait to refill the queues.
+	setOption("vd-queue-enable", "yes");
+	setOption("ad-queue-enable", "yes");
+	setOption("vd-queue-max-bytes", "50MiB");
+	setOption("ad-queue-max-bytes", "4MiB");
 
 	// Leave the alpha channel untouched so layers clipped in the compositor keep
 	// their transparency. The default blends the frame over a checkerboard
@@ -386,7 +367,8 @@ void MPVPlayer::setupMPV()
 	// Do not force every decoder to reserve a large direct-rendering surface pool.
 	// Multiple simultaneous 4K videos otherwise consume several GB of GPU memory.
 	setOption("vd-lavc-dr", "no");
-	setOption("hwdec-extra-frames", "1");
+	// 1 was too low: hwdec underran after the first few frames (same freeze pattern).
+	setOption("hwdec-extra-frames", "8");
 	setOption("vd-lavc-threads", "4");
 
 	// Bound the per-player demux cache while retaining useful network history.
@@ -395,20 +377,31 @@ void MPVPlayer::setupMPV()
 	setOption("cache-secs", "10");
 
 	// --- AUDIO ROUTING CONFIGURATION ---
-	AudioModule* am = findAudioModule();
+	// Prefer the Sound Card device rate when known. setupMPV often runs before the
+	// layer assigns a module; setTargetAudioModule refreshes this afterwards.
+	AudioModule* am = targetAudioModule;
 	double sampleRate = am != nullptr && am->currentSampleRate > 0 ? (double)am->currentSampleRate : 48000.0;
 
-		pcmSampleRate.store((int)sampleRate, std::memory_order_relaxed);
-	setOption("audio-samplerate", String(sampleRate).toRawUTF8());
+	pcmSampleRate.store((int)sampleRate, std::memory_order_relaxed);
+
+#if JUCE_MAC
+	// Start silent. Opening CoreAudio here then loadfile leaves the AO dead until
+	// a None→Sound Card toggle. refreshAudioBackend opens CoreAudio after the
+	// file is actually loaded (same transition the working toggle did).
+	setOption("ao", "null");
+	usingCoreAudio = false;
+	usingAudioPipe = false;
+#else
+	// Windows / others: PCM pipe for Sound Card graph + NDI.
+	setOption("audio-samplerate", String((int)sampleRate).toRawUTF8());
 	setOption("audio-format", "float");
 	setOption("audio-channels", "stereo");
-
-	// Always decode to the PCM pipe. Its reader paces playback when no
-	// Sound Card module exists, and forwards each block to the selected NDI output.
 	usingAudioPipe = true;
+	usingCoreAudio = false;
 	setOption("ao", "pcm");
-	setOption("ao-pcm-waveheader", "no"); // The pipe carries raw interleaved floats.
+	setOption("ao-pcm-waveheader", "no");
 	setOption("ao-pcm-file", uniquePipePath.toRawUTF8());
+#endif
 
 	int result = mpv_initialize(mpv);
 
@@ -422,6 +415,7 @@ void MPVPlayer::setupMPV()
 	mpv_observe_property(mpv, 0, "pause", MPV_FORMAT_FLAG);
 	mpv_observe_property(mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
 	mpv_observe_property(mpv, 0, "idle-active", MPV_FORMAT_FLAG);
+	mpv_observe_property(mpv, 0, "seeking", MPV_FORMAT_FLAG);
 	mpv_set_wakeup_callback(mpv, mpv_wakeup, this);
 }
 
@@ -447,6 +441,19 @@ void MPVPlayer::loadFile()
 	shutdownRequested = false;
 	shutdownCommandComplete = false;
 	shutdownComplete = false;
+	fileInfo.fileLoaded = false;
+	audioBackendReadyForFile = false;
+#if JUCE_MAC
+	// Close CoreAudio across loadfile so post-load refresh can open it cleanly
+	// (null→coreaudio). Leaving it open is what stayed silent after load.
+	if (usingCoreAudio)
+	{
+		mpv_set_property_string(mpv, "audio-stream-silence", "no");
+		mpv_set_property_string(mpv, "ao", "null");
+		usingCoreAudio = false;
+	}
+#endif
+	pipeStagingReset.store(true, std::memory_order_release);
 	NLOG("MPV Player", "loadfile '" << filePath << "'");
 	mpv_command_async(mpv, 0, cmd);
 }
@@ -470,10 +477,10 @@ void MPVPlayer::setupGL()
 
 	mpv_render_context_set_update_callback(mpv_gl, mpv_update, this);
 
-	// FLIP_Y and frame-timing overrides are only honoured in advanced-control mode.
+	// Needed for FLIP_Y / correct frame pacing with the render API.
 	{
-		const char* advancedControl = "yes";
-		mpv_render_param advancedParam{ MPV_RENDER_PARAM_ADVANCED_CONTROL, const_cast<char*>(advancedControl) };
+		int advancedControl = 1;
+		mpv_render_param advancedParam{ MPV_RENDER_PARAM_ADVANCED_CONTROL, &advancedControl };
 		mpv_render_context_set_parameter(mpv_gl, advancedParam);
 	}
 
@@ -493,8 +500,7 @@ void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
 		return;
 	}
 
-	// libmpv must be polled before every render : it returns true when a new frame is
-	// available. Skipping this call is what makes mpv stop producing frames entirely.
+	// advanced-control requires update() on the render thread.
 	mpv_render_context_update(mpv_gl);
 
 	int frameBufferToPasstoMPV = static_cast<int>(frameBuffer.getFrameBufferID());
@@ -506,33 +512,26 @@ void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
 	};
 
 	int flip_y = 1;
+	int blockForTarget = 0; // never sleep inside render() on the holder GL thread
 	mpv_render_param params[] = {
 		{MPV_RENDER_PARAM_OPENGL_FBO, &mpfbo},
 		{MPV_RENDER_PARAM_FLIP_Y, &flip_y},
+		{MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &blockForTarget},
 		{MPV_RENDER_PARAM_INVALID, nullptr}
 	};
 
-	glPixelStorei(GL_UNPACK_ALIGNMENT, 4); // FIX ALIGNMENT
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 	glDisable(GL_SCISSOR_TEST);
 	glDisable(GL_BLEND);
 
-	int result = mpv_render_context_render(mpv_gl, params);
-
+	const int result = mpv_render_context_render(mpv_gl, params);
 	if (result != MPV_ERROR_SUCCESS)
 	{
 		NLOGERROR("MPV Player", "mpv rendering error : " << result << " (" << mpv_error_string(result) << ")");
-	}
-	else
-	{
-		static bool reportedFirstRender = false;
-		if (!reportedFirstRender)
-		{
-			reportedFirstRender = true;
-			NLOG("MPV Player", "first mpv GL frame rendered into " << frameBuffer.getWidth() << "x" << frameBuffer.getHeight());
-		}
+		return;
 	}
 
-	// Tells mpv the frame was presented, so it can schedule the next one.
+	// Once report_swap is used at all, mpv expects it after every present.
 	mpv_render_context_report_swap(mpv_gl);
 }
 
@@ -571,6 +570,8 @@ void MPVPlayer::unload()
 {
 	NDIOutModule::removeAudioSource(this);
 	pendingSameFileNotify = false;
+	pendingPlayAfterSeek = false;
+	seekingState.store(false, std::memory_order_relaxed);
 	if (audioProcessor != nullptr) audioProcessor->onAudioFlush(0);
 	if (mpv)
 	{
@@ -587,22 +588,29 @@ void MPVPlayer::unload()
 void MPVPlayer::play()
 {
 	if (mpv == nullptr) return;
-	// Idempotent : VideoLayer::syncPlaybackState can call play() often. Re-arming
-	// pause=0 and logging every time hides real transport bugs and adds noise.
-	if (!pausedState.load(std::memory_order_relaxed)) return;
+	// Unpausing into an in-flight hr-seek stalls video then audio. Defer until
+	// seeking clears (pullEvents / seeking property will retry).
+	if (isSeeking())
+	{
+		pendingPlayAfterSeek = true;
+		return;
+	}
+	pendingPlayAfterSeek = false;
+	// Always re-assert pause=0. After keep-open EOF, mpv can be paused while our
+	// pausedState still says playing — skipping the set left loop wraps frozen
+	// for clips that start at sequence time 0 (no unload/reload to reset state).
+	pausedState.store(false, std::memory_order_relaxed);
 	int paused = 0;
-	pausedState = false;
-	NLOG("MPV Player", "play");
 	mpv_set_property_async(mpv, 0, "pause", MPV_FORMAT_FLAG, &paused);
 }
 
 void MPVPlayer::pause()
 {
+	pendingPlayAfterSeek = false;
 	NDIOutModule::removeAudioSource(this);
 	if (mpv == nullptr) return;
 	int paused = 1;
 	pausedState = true;
-	NLOG("MPV Player", "pause");
 	mpv_set_property_async(mpv, 0, "pause", MPV_FORMAT_FLAG, &paused);
 }
 
@@ -625,26 +633,43 @@ void MPVPlayer::setPosition(double pos)
 	// Avoid re-seeks to the same position : the base layer re-issues setPosition()
 	// on every sync tick while scrubbing even when nothing moved, and each seek
 	// forces mpv to decode from the target keyframe (expensive).
+	// Also skip the post-load seek-to-0 when lastSeekTarget is still -1 — that
+	// useless hr-seek delayed first frame, thumbnails, and Play by ~1–2s.
 	const double lastTarget = lastSeekTarget.load(std::memory_order_relaxed);
 	const double currentPos = lastTimePos.load(std::memory_order_relaxed);
-	if (lastTarget >= 0.0 && std::fabs(pos - lastTarget) < 0.005
+	// Never skip after EOF: keep-open parks on the last frame and a loop back to
+	// 0 must hr-seek even when lastTimePos already reads ~0.
+	if (!eofReached
 		&& std::fabs(pos - currentPos) < 0.02
-		&& pausedState.load(std::memory_order_relaxed))
+		&& pausedState.load(std::memory_order_relaxed)
+		&& (lastTarget < 0.0 || std::fabs(pos - lastTarget) < 0.05))
+	{
+		lastSeekTarget.store(jmax(0.0, pos), std::memory_order_relaxed);
 		return;
+	}
+
+	const double seekDelta = std::fabs(pos - currentPos);
 
 	// Only drop the NDI audio source on large jumps. Soft drift resyncs (~300ms)
 	// used to call removeAudioSource every time, which silenced NDI and could
 	// interact badly with keep-open / eof callbacks.
-	if (std::fabs(pos - currentPos) > 0.25)
+	if (seekDelta > 0.25)
+	{
 		NDIOutModule::removeAudioSource(this);
+		pipeStagingReset.store(true, std::memory_order_release);
+	}
 
 	lastSeekWallMs.store(Time::getMillisecondCounter(), std::memory_order_relaxed);
+	// Do not force seekingState=true here — trust mpv's "seeking" property.
 
 	// Cache the target immediately so getPosition() never blocks behind the
 	// (asynchronous) seek we are about to enqueue.
 	lastSeekTarget.store(jmax(0.0, pos), std::memory_order_relaxed);
 	if (pos >= 0.0) lastTimePos.store(pos, std::memory_order_relaxed);
-	if (audioProcessor != nullptr) audioProcessor->onAudioFlush(0);
+	// Flush the Sound Card FIFO only on hard jumps. Soft drift seeks reopen
+	// mpv's ao=pcm and were wiping the FIFO every ~0.5s (chirps / silence).
+	if (audioProcessor != nullptr && seekDelta > 0.25)
+		audioProcessor->onAudioFlush(0);
 	mpv_node args[3];
 	args[0].format = MPV_FORMAT_STRING; args[0].u.string = const_cast<char*> ("seek");
 	args[1].format = MPV_FORMAT_DOUBLE; args[1].u.double_ = pos;
@@ -658,10 +683,16 @@ void MPVPlayer::setPosition(double pos)
 	mpv_command_node_async(mpv, 0, &command);
 }
 
+bool MPVPlayer::isSeeking() const
+{
+	return seekingState.load(std::memory_order_relaxed);
+}
+
 void MPVPlayer::setPlaySpeedInternal(double speed)
 {
 	if (mpv == nullptr) return;
-	mpv_set_property_async(mpv, 0, "speed", MPV_FORMAT_DOUBLE, const_cast<double*>(&speed));
+	pendingSpeed = speed;
+	mpv_set_property_async(mpv, 0, "speed", MPV_FORMAT_DOUBLE, &pendingSpeed);
 }
 
 double MPVPlayer::getPosition() const
@@ -676,8 +707,13 @@ double MPVPlayer::getDuration() const
 
 void MPVPlayer::setPlaySpeed(float speed)
 {
+	// syncPlaybackState used to re-apply speed every ~33ms. Re-setting the
+	// property that often resets mpv A/V sync (few video frames, long freeze
+	// while audio keeps running, then a hitch when they catch up).
+	if (std::fabs(speed - currentSpeed) < 0.0005f)
+		return;
 	currentSpeed = speed;
-	setPlaySpeedInternal((double)speed);
+	setPlaySpeedInternal((double) speed);
 }
 
 float MPVPlayer::getPlaySpeed() const
@@ -687,10 +723,14 @@ float MPVPlayer::getPlaySpeed() const
 
 void MPVPlayer::setVolume(float volume)
 {
+	if (std::fabs(volume - currentVolume) < 0.0005f && mpv != nullptr)
+		return;
 	currentVolume = volume;
 	if (mpv == nullptr) return;
-	double vol = volume * 100.0;
-	mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol);
+	// Async + member storage: a sync set_property here raced the GL render
+	// thread (libmpv lock) while fades updated volume every sync tick.
+	pendingVolumePercent = (double) volume * 100.0;
+	mpv_set_property_async(mpv, 0, "volume", MPV_FORMAT_DOUBLE, &pendingVolumePercent);
 }
 
 float MPVPlayer::getVolume() const
@@ -732,27 +772,182 @@ AudioProcessor* MPVPlayer::getAudioProcessor()
 }
 
 
-void MPVPlayer::setupAudio()
+void MPVPlayer::tearDownAudioGraph()
 {
-	AudioModule* am = findAudioModule();
-	if (fileInfo.numChannels <= 0 || am == nullptr || am->currentSampleRate <= 0)
+	// Drop the published pointer first so the pipe thread stops calling into the
+	// processor before the graph deletes it (buffer-size changes hit this path).
+	VideoAudioProcessor* dying = audioProcessor;
+	audioProcessor = nullptr;
+
+	if (audioModuleResolved != nullptr)
 	{
+		if (audioListenerRegistered)
+		{
+			if (isModuleAlive(audioModuleResolved))
+				audioModuleResolved->removeAudioModuleListener(this);
+			audioListenerRegistered = false;
+		}
+		if (dying != nullptr && isModuleAlive(audioModuleResolved))
+			audioModuleResolved->graph.removeNode(audioNodeID);
+		audioModuleResolved = nullptr;
+	}
+}
+
+void MPVPlayer::setTargetAudioModule(AudioModule* module)
+{
+	if (module != nullptr && module->isBeingDestroyed) module = nullptr;
+	// syncPlaybackState re-applies the module every tick; skip when unchanged so
+	// we do not hammer refreshAudioBackend / setVolume sixty times a second.
+	if (targetAudioModule == module)
+		return;
+
+	tearDownAudioGraph();
+	targetAudioModule = module;
+
+	if (targetAudioModule != nullptr && targetAudioModule->currentSampleRate > 0)
+		pcmSampleRate.store((int)targetAudioModule->currentSampleRate, std::memory_order_relaxed);
+
+	refreshAudioBackend();
+}
+
+void MPVPlayer::setNdiRouteId(uint64_t id)
+{
+	if (ndiRouteId.exchange(id, std::memory_order_relaxed) == id) return;
+	NDIOutModule::removeAudioSource(this);
+	refreshAudioBackend();
+}
+
+void MPVPlayer::refreshAudioBackend()
+{
+	if (mpv == nullptr) return;
+
+	const bool needNdiPipe = ndiRouteId.load(std::memory_order_relaxed) != 0;
+#if JUCE_MAC
+	// macOS local Sound Card → CoreAudio after the file is loaded. NDI still
+	// needs the PCM pipe. Stay on null until then (opening CoreAudio before
+	// loadfile leaves the AO silent).
+	const bool wantCoreAudio = !needNdiPipe && targetAudioModule != nullptr;
+	const bool wantSilent = !needNdiPipe && targetAudioModule == nullptr;
+#else
+	const bool wantCoreAudio = false;
+	const bool wantSilent = false;
+	juce::ignoreUnused(wantSilent);
+#endif
+
+	if (wantCoreAudio)
+	{
+		if (usingAudioPipe || audioProcessor != nullptr)
+			tearDownAudioGraph();
+		usingAudioPipe = false;
+		pipeStagingReset.store(true, std::memory_order_release);
+		if (!fileInfo.fileLoaded)
+		{
+			if (usingCoreAudio)
+			{
+				mpv_set_property_string(mpv, "audio-stream-silence", "no");
+				mpv_set_property_string(mpv, "ao", "null");
+				usingCoreAudio = false;
+			}
+			return;
+		}
+		if (!usingCoreAudio)
+		{
+			// CoreAudio-only: keep the unit warm across pause. Never enable this
+			// on ao=pcm — silence floods the FIFO, fills staging, and stalls mpv
+			// (stuck seeking / dead NDI).
+			mpv_set_property_string(mpv, "audio-stream-silence", "yes");
+			const int err = mpv_set_property_string(mpv, "ao", "coreaudio");
+			if (err < 0)
+				NLOGWARNING("MPV Player", "Could not set ao=coreaudio: " << mpv_error_string(err));
+			else
+				NLOG("MPV Player", "audio backend: CoreAudio + stream-silence (Sound Card, no NDI)");
+			usingCoreAudio = true;
+			setVolume(currentVolume);
+		}
 		return;
 	}
-	if (!usingAudioPipe && mpv != nullptr)
+
+#if JUCE_MAC
+	if (wantSilent)
 	{
-		if (mpv_set_property_string(mpv, "ao", "pcm") < 0)
-			return;
+		tearDownAudioGraph();
+		pipeStagingReset.store(true, std::memory_order_release);
+		if (usingCoreAudio || usingAudioPipe)
+		{
+			mpv_set_property_string(mpv, "audio-stream-silence", "no");
+			mpv_set_property_string(mpv, "ao", "null");
+			NLOG("MPV Player", "audio backend: null (no Sound Card, no NDI)");
+		}
+		usingCoreAudio = false;
+		usingAudioPipe = false;
+		double vol = 0;
+		mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol);
+		return;
+	}
+#endif
+
+	// FIFO reader must exist before ao=pcm — otherwise mpv's open() blocks the
+	// calling (UI) thread when switching from CoreAudio for NDI.
+	if (pipeThread != nullptr && !pipeThread->isThreadRunning())
+		pipeThread->startThread();
+
+	if (usingCoreAudio)
+	{
+		mpv_set_property_string(mpv, "audio-stream-silence", "no");
+		mpv_set_property_string(mpv, "ao", "null");
+		usingCoreAudio = false;
+	}
+	if (!usingAudioPipe)
+	{
+		if (targetAudioModule != nullptr && targetAudioModule->currentSampleRate > 0)
+			mpv_set_property_string(mpv, "audio-samplerate",
+				String((int)targetAudioModule->currentSampleRate).toRawUTF8());
+		mpv_set_property_string(mpv, "ao-pcm-waveheader", "no");
+		mpv_set_property_string(mpv, "ao-pcm-file", uniquePipePath.toRawUTF8());
+		mpv_set_property_string(mpv, "audio-format", "float");
+		mpv_set_property_string(mpv, "audio-channels", "stereo");
+		// No audio-stream-silence on PCM (floods FIFO while paused → dead NDI).
+		mpv_set_property_string(mpv, "audio-stream-silence", "no");
+		const int err = mpv_set_property_string(mpv, "ao", "pcm");
+		if (err < 0)
+			NLOGWARNING("MPV Player", "Could not set ao=pcm: " << mpv_error_string(err));
+		NLOG("MPV Player", "audio backend: PCM pipe"
+			<< (needNdiPipe ? " (NDI)" : "")
+			<< (targetAudioModule != nullptr ? " + Sound Card graph" : ""));
 		usingAudioPipe = true;
+		pipeStagingReset.store(true, std::memory_order_release);
+		setVolume(currentVolume);
 	}
 
-	const bool isFirstSetup = audioProcessor == nullptr;
+	if (targetAudioModule != nullptr && (fileInfo.fileLoaded || fileInfo.numChannels > 0))
+		setupAudio();
+	else
+		tearDownAudioGraph();
+}
+
+void MPVPlayer::setupAudio()
+{
+	AudioModule* am = targetAudioModule;
+	if (am == nullptr || am->isBeingDestroyed || am->currentSampleRate <= 0)
+	{
+		tearDownAudioGraph();
+		return;
+	}
+
+	// MPV forces stereo PCM. audio-params/channel-count can still be 0 when the
+	// async property reply fails or arrives late — don't leave Sound Card silent.
+	if (fileInfo.numChannels <= 0)
+		fileInfo.numChannels = 2;
+
+	const bool isFirstSetup = audioProcessor == nullptr || audioModuleResolved != am;
 	if (isFirstSetup)
 	{
+		tearDownAudioGraph();
 		audioNodeID = AudioProcessorGraph::NodeID(am->uidIncrement++);
 		std::unique_ptr<VideoAudioProcessor> processor(new VideoAudioProcessor(this));
 		audioProcessor = processor.get();
 		am->graph.addNode(std::move(processor), audioNodeID);
+		audioModuleResolved = am;
 
 		if (!audioListenerRegistered)
 		{
@@ -772,6 +967,7 @@ void MPVPlayer::setupAudio()
 	if (sampleRate <= 0) sampleRate = 48000;
 	if (bufferSize <= 0) bufferSize = 512;
 	int numChannels = 2; // We enforced 2 channels in MPV options
+	pcmSampleRate.store(sampleRate, std::memory_order_relaxed);
 
 	// Prepare the processor
 	audioProcessor->setPlayConfigDetails(0, numChannels, sampleRate, bufferSize);
@@ -789,13 +985,39 @@ void MPVPlayer::setupAudio()
 		}
 	}
 
-	if (isFirstSetup && pipeThread != nullptr)
+	if (pipeThread != nullptr && !pipeThread->isThreadRunning())
 		pipeThread->startThread();
 }
 
 void MPVPlayer::audioSetupChanged()
 {
-	setupAudio();
+	// CoreAudio bypasses the Sound Card graph; device rate/buffer changes do
+	// not require an ao switch (and forcing audio-samplerate there sounded grainy).
+	if (usingCoreAudio)
+		return;
+
+	if (targetAudioModule != nullptr && targetAudioModule->currentSampleRate > 0)
+	{
+		const int rate = (int)targetAudioModule->currentSampleRate;
+		pcmSampleRate.store(rate, std::memory_order_relaxed);
+		if (mpv != nullptr)
+			mpv_set_property_string(mpv, "audio-samplerate", String(rate).toRawUTF8());
+	}
+	refreshAudioBackend();
+}
+
+void MPVPlayer::audioModuleWillBeDestroyed(AudioModule* module)
+{
+	// The owning VideoLayer clears its selection; just detach the graph node here
+	// so we do not touch the dying module after this callback returns.
+	if (module == audioModuleResolved || module == targetAudioModule)
+	{
+		if (audioListenerRegistered && module == audioModuleResolved)
+			audioListenerRegistered = false; // module is removing us
+		audioModuleResolved = nullptr;
+		audioProcessor = nullptr;
+		targetAudioModule = nullptr;
+	}
 }
 
 
@@ -854,6 +1076,10 @@ void MPVPlayer::pullEvents()
 		if (mpv != nullptr && fileInfo.fileLoaded) notifyFileLoaded();
 	}
 
+	// Seek settled without a seeking=false event (or we missed it): finish deferred play.
+	if (pendingPlayAfterSeek && !isSeeking())
+		play();
+
 	if (mpv == nullptr) return;
 
 	while (true)
@@ -869,6 +1095,11 @@ void MPVPlayer::pullEvents()
 
 		case MPV_EVENT_FILE_LOADED:
 		{
+			// Opening CoreAudio after load can re-fire FILE_LOADED. Ignore those
+			// so we do not clear fileLoaded / re-query / re-notify the layer.
+			if (audioBackendReadyForFile)
+				break;
+
 			NLOG("MPV Player", "FILE_LOADED '" << filePath << "'");
 			fileInfo.fileLoaded = false;
 			pendingFileInfoMask = kMaskAll;
@@ -876,6 +1107,7 @@ void MPVPlayer::pullEvents()
 			mpv_get_property_async(mpv, kReqWidth, "width", MPV_FORMAT_INT64);
 			mpv_get_property_async(mpv, kReqHeight, "height", MPV_FORMAT_INT64);
 			mpv_get_property_async(mpv, kReqChannels, "audio-params/channel-count", MPV_FORMAT_INT64);
+			mpv_get_property_async(mpv, kReqSampleRate, "audio-params/samplerate", MPV_FORMAT_INT64);
 			eofReached = false;
 		}
 		break;
@@ -905,6 +1137,20 @@ void MPVPlayer::pullEvents()
 					fileInfo.numChannels = (int)*static_cast<int64_t*>(prop->data);
 				pendingFileInfoMask &= ~kMaskChannels;
 				break;
+			case kReqSampleRate:
+				if (e->error == MPV_ERROR_SUCCESS && prop && prop->format == MPV_FORMAT_INT64 && prop->data)
+				{
+					const int rate = (int)*static_cast<int64_t*>(prop->data);
+					if (rate > 0)
+					{
+						pcmSampleRate.store(rate, std::memory_order_relaxed);
+						NLOG("MPV Player", "audio-params/samplerate=" << rate
+							<< " (device target "
+							<< (targetAudioModule != nullptr ? (int)targetAudioModule->currentSampleRate : 0)
+							<< ")");
+					}
+				}
+				break;
 			default:
 				break;
 			}
@@ -914,8 +1160,14 @@ void MPVPlayer::pullEvents()
 				NLOG("MPV Player", "file info : duration=" << fileInfo.duration
 							<< " " << fileInfo.width << "x" << fileInfo.height
 							<< " channels=" << fileInfo.numChannels);
-				setupAudio();
 				fileInfo.fileLoaded = true;
+				// Open CoreAudio once per load (null→coreaudio). Guard against
+				// ao changes re-firing FILE_LOADED and looping forever.
+				if (!audioBackendReadyForFile)
+				{
+					audioBackendReadyForFile = true;
+					refreshAudioBackend();
+				}
 				notifyFileLoaded();
 			}
 		}
@@ -966,7 +1218,8 @@ void MPVPlayer::pullEvents()
 		{
 			auto* logMessage = static_cast<mpv_event_log_message*>(e->data);
 			if (logMessage != nullptr && logMessage->level != nullptr
-				&& (String(logMessage->level) == "error" || String(logMessage->level) == "fatal"))
+				&& (std::strcmp(logMessage->level, "error") == 0
+					|| std::strcmp(logMessage->level, "fatal") == 0))
 			{
 				NLOGERROR("MPV Player", String(logMessage->prefix) << " : " << String(logMessage->text));
 			}
@@ -976,23 +1229,28 @@ void MPVPlayer::pullEvents()
 		case MPV_EVENT_PROPERTY_CHANGE:
 		{
 			mpv_event_property* prop = (mpv_event_property*)e->data;
-			String pName = String(prop->name);
-			if (pName == "idle-active" && prop->format == MPV_FORMAT_FLAG) {
-				const bool isIdle = prop->data != nullptr && *(int*)prop->data != 0;
-				playbackActive = !isIdle;
-				if (isIdle && shutdownRequested.load() && shutdownCommandComplete.load())
-					shutdownComplete = true;
+			const char* name = prop != nullptr ? prop->name : nullptr;
+			if (name == nullptr) break;
+
+			// Hot path (time-pos @ display rate): avoid juce::String allocations.
+			if (std::strcmp(name, "time-pos") == 0)
+			{
+				if (prop->format == MPV_FORMAT_DOUBLE && prop->data != nullptr)
+				{
+					const double time = *static_cast<double*>(prop->data);
+					lastTimePos.store(time, std::memory_order_relaxed);
+					notifyTimeChanged(time);
+				}
 			}
-			else if (pName == "time-pos" && prop->format == MPV_FORMAT_DOUBLE) {
-				double time = *(double*)prop->data;
-				lastTimePos.store(time, std::memory_order_relaxed);
-				notifyTimeChanged(time);
+			else if (std::strcmp(name, "pause") == 0)
+			{
+				if (prop->format == MPV_FORMAT_FLAG)
+					pausedState = prop->data != nullptr && *static_cast<int*>(prop->data) != 0;
 			}
-			else if (pName == "pause" && prop->format == MPV_FORMAT_FLAG) {
-				pausedState = prop->data != nullptr && *(int*)prop->data != 0;
-			}
-			else if (pName == "eof-reached" && prop->format == MPV_FORMAT_FLAG) {
-				int reached = prop->data ? *(int*)prop->data : 0;
+			else if (std::strcmp(name, "eof-reached") == 0)
+			{
+				if (prop->format != MPV_FORMAT_FLAG) break;
+				const int reached = prop->data != nullptr ? *static_cast<int*>(prop->data) : 0;
 				if (reached != 0 && !eofReached)
 				{
 					eofReached = true;
@@ -1004,6 +1262,22 @@ void MPVPlayer::pullEvents()
 				{
 					eofReached = false;
 				}
+			}
+			else if (std::strcmp(name, "idle-active") == 0)
+			{
+				if (prop->format != MPV_FORMAT_FLAG) break;
+				const bool isIdle = prop->data != nullptr && *static_cast<int*>(prop->data) != 0;
+				playbackActive = !isIdle;
+				if (isIdle && shutdownRequested.load() && shutdownCommandComplete.load())
+					shutdownComplete = true;
+			}
+			else if (std::strcmp(name, "seeking") == 0)
+			{
+				if (prop->format != MPV_FORMAT_FLAG) break;
+				const bool seeking = prop->data != nullptr && *static_cast<int*>(prop->data) != 0;
+				seekingState.store(seeking, std::memory_order_relaxed);
+				if (!seeking && pendingPlayAfterSeek)
+					play();
 			}
 		}
 		break;
@@ -1034,11 +1308,20 @@ MPVPlayer::AudioPipeThread::AudioPipeThread(MPVPlayer* owner, String path)
 	if (pipeHandle != INVALID_HANDLE_VALUE)
 		ConnectNamedPipe(pipeHandle, NULL); // PIPE_NOWAIT starts listening immediately.
 #else
-	if (::mkfifo(pipePath.toRawUTF8(), 0600) != 0)
+	if (::mkfifo(pipePath.toRawUTF8(), 0600) != 0 && errno != EEXIST)
 		NLOGERROR("MPV Player", "Could not create audio FIFO : " << pipePath);
+	// Keep a RDWR endpoint alive so a later ao=pcm open never blocks waiting
+	// for run() — critical when NDI forces CoreAudio → PCM on the UI thread.
+	keeperFd = ::open(pipePath.toRawUTF8(), O_RDWR | O_NONBLOCK);
+	if (keeperFd < 0)
+		NLOGERROR("MPV Player", "Could not open audio FIFO keeper : " << pipePath);
 #endif
 
-	readBuffer.resize(4096); // 4k buffer for reading chunks
+	// ~16k floats = 8k stereo frames (~170ms @ 48k) per read reduces wakeups.
+	readBuffer.resize(16384);
+	// > ao_pcm device_buffer (1<<16 samples) so the unpause burst fits without
+	// blocking mpv's fwrite on the OS FIFO.
+	stagingBuffer.resize(48000 * 2 * 3); // 3s stereo float @ 48k
 }
 
 MPVPlayer::AudioPipeThread::~AudioPipeThread()
@@ -1061,99 +1344,248 @@ void MPVPlayer::AudioPipeThread::shutdown()
 		::close(fifoFd);
 		fifoFd = -1;
 	}
+	if (keeperFd >= 0)
+	{
+		::close(keeperFd);
+		keeperFd = -1;
+	}
 	::unlink(pipePath.toRawUTF8());
 #endif
 }
 
 void MPVPlayer::AudioPipeThread::run()
 {
-	// PCM is independent of the Sound Card audio graph. The pipe is
-	// paced even if the show has no Sound Card module.
-	auto waitForAudioSpace = [this](size_t) -> bool { return !threadShouldExit(); };
+	// ao_pcm always reports free_samples=65536 and is untimed, so on unpause mpv
+	// bursts ~1.5s of PCM into the FIFO in one go. If we wait on Sound Card space
+	// *before* draining the OS pipe, fwrite() blocks the mpv playback thread and
+	// video freezes for that whole burst. Drain OS pipe → staging first; only then
+	// push to Sound Card / NDI at device (or wall-clock) rate.
+	setPriority(Priority::high);
 	auto nextAudioDue = std::chrono::steady_clock::now();
-	auto publishAndPace = [this, &nextAudioDue](int frames)
+
+	size_t stagingRead = 0;
+	size_t stagingCount = 0; // floats currently buffered
+	const size_t stagingCap = stagingBuffer.size();
+
+	auto stagingFreeFloats = [&]() -> size_t
 	{
-		if (frames <= 0 || owner == nullptr) return;
+		return stagingCap > stagingCount ? stagingCap - stagingCount : 0;
+	};
+
+	auto pushToStaging = [&](const float* src, size_t floats) -> size_t
+	{
+		size_t written = 0;
+		while (written < floats && stagingCount < stagingCap)
+		{
+			const size_t writePos = (stagingRead + stagingCount) % stagingCap;
+			const size_t contiguous = jmin(floats - written,
+				jmin(stagingCap - writePos, stagingCap - stagingCount));
+			std::memcpy(stagingBuffer.data() + writePos, src + written, contiguous * sizeof(float));
+			stagingCount += contiguous;
+			written += contiguous;
+		}
+		return written;
+	};
+
+	auto deliverFromStaging = [this, &nextAudioDue, &stagingRead, &stagingCount, stagingCap]() -> bool
+	{
+		if (owner == nullptr || stagingCount < 2) return false;
+
+		const int framesAvailable = (int)(stagingCount / 2);
+		const bool hasSoundCard = owner->audioProcessor != nullptr;
+		int toSend = framesAvailable;
+
+		if (hasSoundCard)
+		{
+			const int freeFrames = owner->audioProcessor->getFreeFrames();
+			if (freeFrames <= 0) return false;
+			toSend = jmin(toSend, freeFrames);
+		}
+		else
+		{
+			// Wall-clock gate: don't deliver early, but never sleep here — the
+			// outer loop must keep draining the OS FIFO so mpv does not block.
+			const auto now = std::chrono::steady_clock::now();
+			if (now < nextAudioDue) return false;
+			toSend = jmin(toSend, jmax(256, owner->pcmSampleRate.load(std::memory_order_relaxed) / 50));
+		}
+
+		if (toSend <= 0) return false;
+
+		// Contiguous slice from the ring (may be shorter than toSend).
+		const int contiguousFrames = (int)jmin((size_t)toSend, (stagingCap - stagingRead) / 2);
+		if (contiguousFrames <= 0)
+		{
+			// Wrap pointer to 0 when a single float would remain unaligned.
+			if (stagingRead + 1 >= stagingCap && stagingCount >= 2)
+				stagingRead = 0;
+			return false;
+		}
+
+		float* interleaved = stagingBuffer.data() + stagingRead;
+		int accepted = contiguousFrames;
+		if (hasSoundCard)
+		{
+			accepted = owner->audioProcessor->onAudioPlay(interleaved, (unsigned int)contiguousFrames, 0);
+			if (accepted <= 0) return false;
+		}
+
 		const uint64_t route = owner->ndiRouteId.load(std::memory_order_relaxed);
 		if (route != 0)
-			NDIOutModule::publishAudio(owner, route, readBuffer.data(), frames,
+			NDIOutModule::publishAudio(owner, route, interleaved, accepted,
 				owner->pcmSampleRate.load(std::memory_order_relaxed));
-		const int sampleRate = jmax(1, owner->pcmSampleRate.load(std::memory_order_relaxed));
-		const auto now = std::chrono::steady_clock::now();
-		if (nextAudioDue < now - std::chrono::milliseconds(200)) nextAudioDue = now;
-		nextAudioDue += std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-			std::chrono::duration<double>((double)frames / sampleRate));
-		while (!threadShouldExit() && std::chrono::steady_clock::now() < nextAudioDue)
-			wait(1);
+
+		const size_t consumedFloats = (size_t)accepted * 2;
+		stagingRead = (stagingRead + consumedFloats) % stagingCap;
+		stagingCount -= consumedFloats;
+
+		if (!hasSoundCard)
+		{
+			const int sampleRate = jmax(1, owner->pcmSampleRate.load(std::memory_order_relaxed));
+			const auto now = std::chrono::steady_clock::now();
+			if (nextAudioDue < now - std::chrono::milliseconds(200)) nextAudioDue = now;
+			nextAudioDue += std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+				std::chrono::duration<double>((double)accepted / sampleRate));
+		}
+		return accepted > 0;
 	};
+
 #if JUCE_WINDOWS
 	if (pipeHandle == INVALID_HANDLE_VALUE) return;
 	size_t pendingBytes = 0;
 
 	while (!threadShouldExit())
 	{
+		if (owner != nullptr && owner->pipeStagingReset.exchange(false, std::memory_order_acq_rel))
+		{
+			stagingRead = 0;
+			stagingCount = 0;
+			pendingBytes = 0;
+			nextAudioDue = std::chrono::steady_clock::now();
+		}
+
 		if (!connected)
 		{
 			connected = ConnectNamedPipe(pipeHandle, NULL) ? true : GetLastError() == ERROR_PIPE_CONNECTED;
 			if (!connected) { wait(5); continue; }
 		}
 
+		bool didWork = false;
 		DWORD bytesAvail = 0;
 		if (PeekNamedPipe(pipeHandle, NULL, 0, NULL, &bytesAvail, NULL))
 		{
-			if (bytesAvail > 0)
+			while ((bytesAvail > 0 || pendingBytes > 0) && stagingFreeFloats() >= 2)
 			{
 				DWORD bytesRead = 0;
 				auto* bytes = reinterpret_cast<char*>(readBuffer.data());
 				const size_t capacity = readBuffer.size() * sizeof(float);
-				const DWORD bytesToRead = jmin((DWORD)(capacity - pendingBytes), bytesAvail);
-				if (!waitForAudioSpace(pendingBytes + bytesToRead)) break;
-				if (ReadFile(pipeHandle, bytes + pendingBytes, bytesToRead, &bytesRead, NULL) && bytesRead > 0)
+				if (bytesAvail > 0 && pendingBytes < capacity)
 				{
-					const size_t totalBytes = pendingBytes + (size_t)bytesRead;
-					const int numFrames = (int)(totalBytes / (sizeof(float) * 2));
-					if (owner && owner->audioProcessor)
-						owner->audioProcessor->onAudioPlay(readBuffer.data(), numFrames, 0);
-					publishAndPace(numFrames);
-					pendingBytes = totalBytes - (size_t)numFrames * sizeof(float) * 2;
-					if (pendingBytes > 0)
-						std::memmove(bytes, bytes + totalBytes - pendingBytes, pendingBytes);
+					const DWORD bytesToRead = jmin((DWORD)(capacity - pendingBytes), bytesAvail);
+					if (!ReadFile(pipeHandle, bytes + pendingBytes, bytesToRead, &bytesRead, NULL))
+						bytesRead = 0;
+					bytesAvail = bytesAvail > bytesRead ? bytesAvail - bytesRead : 0;
 				}
+				const size_t totalBytes = pendingBytes + (size_t)bytesRead;
+				const size_t wholeFloats = (totalBytes / sizeof(float));
+				const size_t pushed = pushToStaging(readBuffer.data(), wholeFloats);
+				const size_t consumed = pushed * sizeof(float);
+				pendingBytes = totalBytes > consumed ? totalBytes - consumed : 0;
+				if (pendingBytes > 0 && consumed > 0)
+					std::memmove(bytes, bytes + consumed, pendingBytes);
+				if (pushed > 0) didWork = true;
+				if (pushed == 0) break;
+				if (bytesAvail == 0 && pendingBytes < sizeof(float) * 2) break;
 			}
-			else wait(5);
 		}
 		else
 		{
-			// mpv closes and reopens the PCM output on file changes and seeks.
 			DisconnectNamedPipe(pipeHandle);
 			connected = false;
 			pendingBytes = 0;
 			ConnectNamedPipe(pipeHandle, NULL);
+			continue;
 		}
+
+		if (deliverFromStaging()) didWork = true;
+		if (!didWork) wait(1);
 	}
 #else
-	fifoFd = ::open(pipePath.toRawUTF8(), O_RDONLY | O_NONBLOCK);
+	// O_RDWR keeps a "writer" on the FIFO so mpv closing ao=pcm on seek/load
+	// does not deliver EOF to us. O_RDONLY caused silence + chirps on every reopen.
+	fifoFd = ::open(pipePath.toRawUTF8(), O_RDWR | O_NONBLOCK);
 	if (fifoFd < 0) return;
+
 	size_t pendingBytes = 0;
 	while (!threadShouldExit())
 	{
-		auto* bytes = reinterpret_cast<char*>(readBuffer.data());
-		const size_t capacity = readBuffer.size() * sizeof(float);
-		if (!waitForAudioSpace(capacity)) break;
-		const ssize_t count = ::read(fifoFd, bytes + pendingBytes, capacity - pendingBytes);
-		if (count <= 0)
+		if (owner != nullptr && owner->pipeStagingReset.exchange(false, std::memory_order_acq_rel))
 		{
-			wait(5);
-			continue;
+			stagingRead = 0;
+			stagingCount = 0;
+			pendingBytes = 0;
+			nextAudioDue = std::chrono::steady_clock::now();
 		}
-		const size_t totalBytes = pendingBytes + (size_t)count;
-		const int frames = (int)(totalBytes / (sizeof(float) * 2));
-		if (frames > 0 && owner != nullptr && owner->audioProcessor != nullptr)
-			owner->audioProcessor->onAudioPlay(readBuffer.data(), frames, 0);
-		publishAndPace(frames);
-		pendingBytes = totalBytes - (size_t)frames * sizeof(float) * 2;
-		if (pendingBytes > 0)
-			memmove(bytes, bytes + totalBytes - pendingBytes, pendingBytes);
+
+		bool didWork = false;
+
+		// Always drain the OS FIFO into staging first — never wait on Sound Card
+		// before this, or mpv blocks on write and video freezes (~1.5s).
+		for (;;)
+		{
+			if (stagingFreeFloats() < 2) break;
+
+			pollfd pfd { fifoFd, POLLIN, 0 };
+			const int pr = ::poll(&pfd, 1, 0);
+			if (pr < 0)
+			{
+				if (errno == EINTR) continue;
+				break;
+			}
+			if ((pfd.revents & (POLLERR | POLLNVAL)) != 0) break;
+			if ((pfd.revents & POLLIN) == 0 && pendingBytes == 0) break;
+
+			auto* bytes = reinterpret_cast<char*>(readBuffer.data());
+			const size_t capacity = readBuffer.size() * sizeof(float);
+			ssize_t count = 0;
+			if (pendingBytes < capacity && (pfd.revents & POLLIN) != 0)
+				count = ::read(fifoFd, bytes + pendingBytes, capacity - pendingBytes);
+
+			if (count < 0)
+			{
+				if (errno == EAGAIN || errno == EWOULDBLOCK)
+				{
+					if (pendingBytes == 0) break;
+					count = 0;
+				}
+				else break;
+			}
+
+			const size_t totalBytes = pendingBytes + (size_t) jmax((ssize_t) 0, count);
+			if (totalBytes < sizeof(float))
+			{
+				pendingBytes = totalBytes;
+				break;
+			}
+
+			const size_t wholeFloats = totalBytes / sizeof(float);
+			const size_t pushed = pushToStaging(readBuffer.data(), wholeFloats);
+			const size_t consumed = pushed * sizeof(float);
+			pendingBytes = totalBytes > consumed ? totalBytes - consumed : 0;
+			if (pendingBytes > 0 && consumed > 0)
+				memmove(bytes, bytes + consumed, pendingBytes);
+			if (pushed > 0) didWork = true;
+			if (pushed == 0) break;
+			if (count == 0) break;
+		}
+
+		if (deliverFromStaging()) didWork = true;
+
+		if (!didWork)
+		{
+			pollfd pfd { fifoFd, POLLIN, 0 };
+			::poll(&pfd, 1, stagingCount >= 2 ? 1 : 20);
+		}
 	}
 #endif
 }

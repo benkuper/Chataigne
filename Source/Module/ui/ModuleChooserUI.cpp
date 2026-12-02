@@ -41,7 +41,13 @@ ModuleChooserUI::~ModuleChooserUI()
 void ModuleChooserUI::buildModuleBox()
 {
 	clear(dontSendNotification);
-	if (ModuleManager::getInstanceWithoutCreating() == nullptr) return; 
+	if (allowNone) addItem("None", -1);
+	if (ModuleManager::getInstanceWithoutCreating() == nullptr)
+	{
+		setInterceptsMouseClicks(getNumItems() > 0, false);
+		chooserListeners.call(&ChooserListener::moduleListChanged, this);
+		return;
+	}
 	for (auto &m : ModuleManager::getInstance()->items)
 	{
 		if (filterModuleFunc != nullptr)
@@ -66,16 +72,22 @@ void ModuleChooserUI::buildModuleBox()
 
 void ModuleChooserUI::setModuleSelected(Module * m, bool silent)
 {
-	if (m == nullptr) return;
-	if (m == CVGroupManager::getInstance()->module.get()) setSelectedId(1000);
-	else setSelectedId(ModuleManager::getInstance()->items.indexOf(m) + 1, silent ? dontSendNotification:sendNotification);
+	const auto notify = silent ? dontSendNotification : sendNotification;
+	if (m == nullptr)
+	{
+		setSelectedId(allowNone ? -1 : 0, notify);
+		return;
+	}
+	if (m == CVGroupManager::getInstance()->module.get()) setSelectedId(1000, notify);
+	else setSelectedId(ModuleManager::getInstance()->items.indexOf(m) + 1, notify);
 }
 
 void ModuleChooserUI::comboBoxChanged(ComboBox *)
 {
 	Module* m = nullptr;
-	if (getSelectedId() == 1000) m = CVGroupManager::getInstance()->module.get();
-	else m = ModuleManager::getInstance()->items[getSelectedId() - 1];
+	const int id = getSelectedId();
+	if (id == 1000) m = CVGroupManager::getInstance()->module.get();
+	else if (id > 0) m = ModuleManager::getInstance()->items[id - 1];
 
 	chooserListeners.call(&ChooserListener::selectedModuleChanged, this, m);
 	

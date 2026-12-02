@@ -5,7 +5,7 @@
 	Ported from MapGyver (Golden-Geek), adapted to Chataigne :
 	- AudioManager is replaced by the host AudioModule (resolved from the
 	  ModuleManager). The PCM pipe also feeds NDI without a Sound Card.
-	- GlContextHolder is replaced by VideVideoGLContext (Chataigne source).
+	- GlContextHolder is replaced by VideoGLContext (Chataigne source).
 
   ==============================================================================
 */
@@ -70,6 +70,7 @@ public:
 	void setPosition(double pos) override;
 	double getPosition() const override;
 	double getDuration() const override;
+	bool isSeeking() const override;
 	void setPlaySpeed(float speed) override;
 	float getPlaySpeed() const override;
 	void setVolume(float volume) override;
@@ -106,6 +107,9 @@ public:
 	bool shouldLoop = false;
 	float currentVolume = 1.0f;
 	float currentSpeed = 1.0f;
+	// Stable storage for mpv_set_property_async (must outlive the call queue).
+	double pendingSpeed = 1.0;
+	double pendingVolumePercent = 100.0;
 
 	//Audio
 	class AudioPipeThread : public Thread
@@ -124,26 +128,46 @@ public:
 		HANDLE pipeHandle = INVALID_HANDLE_VALUE;
 #else
 		int fifoFd = -1;
+		// Held open from construction so ao=pcm can open the FIFO for write
+		// even before run() starts (CoreAudio→NDI switch used to deadlock).
+		int keeperFd = -1;
 #endif
 		std::vector<float> readBuffer;
+		// Absorbs ao_pcm's ~64k-sample start burst so fwrite() never blocks the
+		// mpv playback thread (that stall froze video for ~1.5s while audio ran).
+		std::vector<float> stagingBuffer;
 	};
 
 	std::unique_ptr<AudioPipeThread> pipeThread;
 	String uniquePipePath;
+	// Pipe thread drops staged PCM on seek/flush/AO switch (silence must not linger).
+	std::atomic<bool> pipeStagingReset{ false };
 
 	// Audio Processor Graph
 	AudioProcessorGraph::NodeID audioNodeID;
 	VideoAudioProcessor* audioProcessor = nullptr;
 	AudioModule* audioModuleResolved = nullptr;
+	// Layer-selected Sound Card target. nullptr = no local audio module.
+	AudioModule* targetAudioModule = nullptr;
 	bool audioListenerRegistered = false;
 	bool usingAudioPipe = false;
+	bool usingCoreAudio = false;
+	// One-shot per loadfile: applying CoreAudio (or cycling ao) can re-fire
+	// FILE_LOADED; without this guard refreshAudioBackend loops forever.
+	bool audioBackendReadyForFile = false;
 
 	// NDI routing and mpv PCM sample rate (read by the PCM pipe thread).
 	std::atomic<uint64_t> ndiRouteId { 0 };
 	std::atomic<int> pcmSampleRate { 48000 };
 
+	void setTargetAudioModule(AudioModule* module);
+	void setNdiRouteId(uint64_t id);
+	void tearDownAudioGraph();
 	void setupAudio();
+	// Sound Card only → CoreAudio (reliable on macOS). NDI needs the PCM pipe.
+	void refreshAudioBackend();
 	void audioSetupChanged() override;
+	void audioModuleWillBeDestroyed(AudioModule* module) override;
 
 	//Helpers
 	int getMPVIntProperty(const char* name);
@@ -173,6 +197,9 @@ public:
 	std::atomic<double> lastTimePos{ 0.0 };
 	std::atomic<double> lastSeekTarget{ -1.0 };
 	std::atomic<juce::uint32> lastSeekWallMs{ 0 };
+	std::atomic<bool> seekingState{ false };
+	// play() while a seek is in flight — unpause once seeking clears.
+	bool pendingPlayAfterSeek = false;
 	std::atomic<bool> shutdownRequested{ false };
 	std::atomic<bool> shutdownCommandComplete{ false };
 	std::atomic<bool> shutdownComplete{ false };

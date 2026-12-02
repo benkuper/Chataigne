@@ -1,4 +1,5 @@
 #include "NDIOutModule.h"
+#include "TimeMachine/Sequence/layers/video/VideoRouteId.h"
 #include <algorithm>
 #include <cmath>
 
@@ -6,7 +7,6 @@ using namespace juce;
 
 namespace
 {
-    std::atomic<uint64_t> nextNDIRouteId { 1 };
     std::mutex ndiModulesLock;
     std::vector<NDIOutModule*> ndiModules;
     constexpr int ndiAudioRate = 48000;
@@ -14,7 +14,7 @@ namespace
 
 NDIOutput::NDIOutput() : BaseItem("NDI Output")
 {
-    routeId = nextNDIRouteId.fetch_add(1, std::memory_order_relaxed);
+    routeId = VideoRouteId::allocate();
     streamName = addStringParameter("Stream Name", "NDI source name", "Chataigne");
     width = addIntParameter("Width", "Output width in pixels", 1280, 16, 8192);
     height = addIntParameter("Height", "Output height in pixels", 720, 16, 8192);
@@ -78,7 +78,8 @@ NDIOutModule::NDIOutModule() :
         ndiModules.push_back(this);
     }
     updateOutput();
-    startThread(Priority::low);
+    // Video/audio pacing needs timely wakes; Priority::low was starving 1080p sends.
+    startThread(Priority::high);
 }
 
 NDIOutModule::~NDIOutModule()
@@ -151,10 +152,15 @@ void NDIOutModule::updateOutput()
             {
                 surface.reset(new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance()));
                 surface->outputFilter = c.id;
+                surface->lockOutputFilter = true;
                 surface->setInterceptsMouseClicks(false, false);
                 surface->setWantsKeyboardFocus(false);
             }
             surface->setSize(c.width, c.height);
+            // Match CPU read-backs to the send rate (not the GL holder's ~60 Hz).
+            const float fpsValue = jmax(1.0f, (float) c.frameRate / 1000.0f);
+            surface->setReadbackIntervalMs(jmax(8, roundToInt(1000.0f / fpsValue)));
+            surface->setUIRepaintEnabled(false);
 
             CompositionRenderer::SceneSettings settings;
             settings.blackBackground = true;
@@ -211,6 +217,11 @@ void NDIOutModule::onContainerParameterChangedInternal(Parameter* p)
 void NDIOutModule::run()
 {
     using Clock = std::chrono::steady_clock;
+    // Fixed audio slice keeps PCM smooth when video FPS is low (15) or high (60).
+    constexpr int audioSliceMs = 10;
+    constexpr int audioFramesPerSlice = ndiAudioRate * audioSliceMs / 1000; // 480 @ 48 kHz
+    const auto audioInterval = std::chrono::milliseconds(audioSliceMs);
+
     while (!threadShouldExit())
     {
         std::vector<OutputConfig> wanted;
@@ -233,16 +244,27 @@ void NDIOutModule::run()
         {
             auto& s = entry.second;
             if (s.sender == nullptr) continue;
+
             if (s.nextDue <= now)
             {
                 sendLatestFrame(entry.first, s);
-                sendLatestAudio(entry.first, s);
                 const auto interval = std::chrono::duration_cast<Clock::duration>(
                     std::chrono::duration<double>(1000000.0 / s.frameRate / 1000.0));
                 s.nextDue += interval;
                 if (s.nextDue < Clock::now()) s.nextDue = Clock::now();
             }
+
+            if (s.nextAudioDue.time_since_epoch().count() == 0)
+                s.nextAudioDue = now;
+            if (s.nextAudioDue <= now)
+            {
+                sendLatestAudio(entry.first, s, audioFramesPerSlice);
+                s.nextAudioDue += audioInterval;
+                if (s.nextAudioDue < Clock::now()) s.nextAudioDue = Clock::now();
+            }
+
             if (s.nextDue < wake) wake = s.nextDue;
+            if (s.nextAudioDue < wake) wake = s.nextAudioDue;
         }
         std::unique_lock<std::mutex> lock(stateLock);
         stateSignal.wait_until(lock, wake, [this] { return configDirty || threadShouldExit(); });
@@ -254,10 +276,23 @@ void NDIOutModule::run()
 void NDIOutModule::destroySender(SenderState& s)
 {
     if (s.sender != nullptr)
+    {
+        // Flush any outstanding async video frame before destroy.
+        if (auto* asyncSend = VideoNetworkRuntime::NDI::get().send_send_video_async_v2)
+            asyncSend(s.sender, nullptr);
         VideoNetworkRuntime::NDI::get().send_destroy(s.sender);
+    }
     s.sender = nullptr;
     s.name.clear();
     s.audioFraction = 0;
+    s.nextAudioDue = {};
+    s.videoBuffers[0].free();
+    s.videoBuffers[1].free();
+    s.videoBufferCapacity[0] = s.videoBufferCapacity[1] = 0;
+    s.videoBufferIndex = 0;
+    s.videoWidth = 0;
+    s.videoHeight = 0;
+    s.videoRowBytes = 0;
 }
 
 void NDIOutModule::configureSenders(const std::vector<OutputConfig>& wanted)
@@ -306,32 +341,55 @@ void NDIOutModule::sendLatestFrame(uint64_t id, SenderState& s)
 {
     if (s.sender == nullptr || VideoNetworkRuntime::NDI::get().send_get_no_connections(s.sender, 0) == 0)
         return;
-    Image image;
+
+    const int index = s.videoBufferIndex;
+    auto& buf = s.videoBuffers[index];
+    int w = 0, h = 0, rowBytes = 0;
+
     {
         const std::lock_guard<std::mutex> guard(stateLock);
         auto it = surfaces.find(id);
-        if (it == surfaces.end()) return;
-        image = it->second->getLatestImage();
-    }
-    if (!image.isValid()) return;
-    const int w = image.getWidth(), h = image.getHeight();
-    if (w <= 0 || h <= 0) return;
+        if (it == surfaces.end() || it->second == nullptr) return;
+        if (!it->second->getLatestBGRASize(w, h, rowBytes)) return;
 
-    Image::BitmapData bd(image, Image::BitmapData::readOnly);
-    if (bd.lineStride <= 0) return;
+        const size_t need = (size_t) rowBytes * (size_t) h;
+        if (s.videoBufferCapacity[index] < need)
+        {
+            buf.malloc(need);
+            s.videoBufferCapacity[index] = need;
+        }
+        if (!it->second->copyLatestBGRATo(buf.getData(), s.videoBufferCapacity[index], w, h, rowBytes))
+            return;
+    }
+    if (w <= 0 || h <= 0 || rowBytes <= 0 || buf.getData() == nullptr) return;
+
+    s.videoWidth = w;
+    s.videoHeight = h;
+    s.videoRowBytes = rowBytes;
+
+    // GL readback is bottom-up : negative stride avoids a CPU row flip.
+    auto* topDownStart = buf.getData() + (size_t) rowBytes * (size_t) (h - 1);
     NDIlib_video_frame_v2_t frame(w, h, NDIlib_FourCC_video_type_BGRX,
         s.frameRate, 1000, (float)w / h,
         NDIlib_frame_format_type_progressive, NDIlib_send_timecode_synthesize,
-        (uint8*)bd.getLinePointer(0), bd.lineStride);
-    VideoNetworkRuntime::NDI::get().send_send_video_v2(s.sender, &frame);
+        topDownStart, -rowBytes);
+
+    if (auto* asyncSend = VideoNetworkRuntime::NDI::get().send_send_video_async_v2)
+    {
+        asyncSend(s.sender, &frame);
+        s.videoBufferIndex ^= 1; // Keep the submitted buffer stable until next async call.
+    }
+    else
+    {
+        VideoNetworkRuntime::NDI::get().send_send_video_v2(s.sender, &frame);
+    }
 }
 
-void NDIOutModule::sendLatestAudio(uint64_t id, SenderState& s)
+void NDIOutModule::sendLatestAudio(uint64_t id, SenderState& s, int frames)
 {
     // All NDI streams use 48 kHz, even with 44.1 kHz Sound Card playback.
-    const double framesExact = (48000000.0 / s.frameRate) + s.audioFraction;
-    const int frames = (int)std::floor(framesExact);
-    s.audioFraction = framesExact - frames;
+    // Frame count comes from the worker's fixed audio clock, not video FPS.
+    ignoreUnused(s);
     if (frames <= 0) return;
 
     AudioBuffer<float> mix(2, frames), temp(2, frames);

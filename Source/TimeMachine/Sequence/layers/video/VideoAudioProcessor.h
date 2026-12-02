@@ -11,6 +11,7 @@
 #pragma once
 
 #include "JuceHeader.h"
+#include <memory>
 
 class AudioFIFO
 {
@@ -23,13 +24,9 @@ public:
 		fifoBuffer.clear();
 	}
 
-	void pushData(const void* data, int totalSamples);
+	// Returns how many frames were actually written (may be < totalSamples).
+	int pushData(const void* data, int totalSamples);
 	void pullData(AudioBuffer<float>& buffer, int numSamples);
-
-	bool hasData() const
-	{
-		return readPos.load() != writePos.load();
-	}
 
 	int getFramesAvailable() const
 	{
@@ -59,16 +56,16 @@ public:
 	VideoAudioProcessor(MPVPlayer* player);
 	~VideoAudioProcessor() override;
 
-	MPVPlayer* player;
-	std::unique_ptr<AudioFIFO> fifo;
-	CriticalSection fifoLock;
+	MPVPlayer* player = nullptr;
 
 	std::atomic<bool> isBuffering{ true };
-	int bufferThreshold = 0;
+	std::atomic<int> bufferThreshold{ 0 };
 
-	void onAudioPlay(const void* data, unsigned int count, int64_t pts);
+	// Returns frames accepted into the Sound Card FIFO (may be less than count).
+	int onAudioPlay(const void* data, unsigned int count, int64_t pts);
 	void onAudioFlush(int64_t pts);
 	int getFreeFrames();
+	int getFramesAvailable();
 
 	void processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiMessages) override;
 
@@ -88,5 +85,23 @@ public:
 	const String getProgramName(int index) override { return {}; }
 	void changeProgramName(int index, const String& newName) override {}
 	void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-	void releaseResources() override {}
+	void releaseResources() override;
+
+private:
+	// shared_ptr swap keeps the pipe thread / audio callback safe when
+	// AudioModule::updateAudioSetup calls prepareToPlay (e.g. buffer 512→1024).
+	mutable juce::CriticalSection fifoPointerLock;
+	std::shared_ptr<AudioFIFO> fifo;
+
+	std::shared_ptr<AudioFIFO> getFifo() const
+	{
+		const juce::ScopedLock lock(fifoPointerLock);
+		return fifo;
+	}
+
+	void setFifo(std::shared_ptr<AudioFIFO> next)
+	{
+		const juce::ScopedLock lock(fifoPointerLock);
+		fifo = std::move(next);
+	}
 };

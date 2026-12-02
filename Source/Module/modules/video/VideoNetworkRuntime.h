@@ -9,7 +9,8 @@
 namespace VideoNetworkRuntime
 {
     inline bool openLibrary(juce::DynamicLibrary& library, const juce::StringArray& names,
-                            const juce::StringArray& environmentVariables)
+                            const juce::StringArray& environmentVariables,
+                            const juce::StringArray& extraDirectories = {})
     {
         using namespace juce;
         const auto executable = File::getSpecialLocation(File::currentExecutableFile).getParentDirectory();
@@ -24,6 +25,8 @@ namespace VideoNetworkRuntime
             const auto directory = SystemStats::getEnvironmentVariable(variable, {});
             if (directory.isNotEmpty()) directories.add(directory);
         }
+        for (const auto& directory : extraDirectories)
+            if (directory.isNotEmpty()) directories.add(directory);
 #if ! JUCE_WINDOWS
         directories.add("/usr/local/lib");
 #endif
@@ -47,6 +50,7 @@ namespace VideoNetworkRuntime
         CHATAIGNE_NDI_FUNCTION(send_destroy)
         CHATAIGNE_NDI_FUNCTION(send_get_no_connections)
         CHATAIGNE_NDI_FUNCTION(send_send_video_v2)
+        CHATAIGNE_NDI_FUNCTION(send_send_video_async_v2)
         CHATAIGNE_NDI_FUNCTION(send_send_audio_v2)
 #undef CHATAIGNE_NDI_FUNCTION
 
@@ -61,7 +65,26 @@ namespace VideoNetworkRuntime
 #else
             const juce::StringArray names { "libndi.so.6", "libndi.so.5", "libndi.so" };
 #endif
-            if (!openLibrary(library, names, { "NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5" })) return false;
+            // Debug Silicon builds do not always copy libndi into Frameworks (release CI does).
+            // Also look next to the repo SDK and a common NDI Tools install.
+            juce::StringArray extraDirs;
+#if JUCE_MAC
+            {
+                using namespace juce;
+                const File exe = File::getSpecialLocation(File::currentExecutableFile);
+                // .../Builds/<exporter>/build/<Config>/Chataigne.app/Contents/MacOS
+                const File appBundle = exe.getParentDirectory().getParentDirectory().getParentDirectory();
+                const File buildsExporter = appBundle.getParentDirectory().getParentDirectory().getParentDirectory();
+                const File repoRoot = buildsExporter.getParentDirectory().getParentDirectory();
+                const File sdkLib = repoRoot.getChildFile("External/ndi/lib/osx");
+                if (sdkLib.isDirectory()) extraDirs.add(sdkLib.getFullPathName());
+                const File ndiLauncher = File("/Applications/NDI Launcher.app/Contents/Frameworks");
+                if (ndiLauncher.isDirectory()) extraDirs.add(ndiLauncher.getFullPathName());
+                const File installedApp = File("/Applications/Chataigne.app/Contents/Frameworks");
+                if (installedApp.isDirectory()) extraDirs.add(installedApp.getFullPathName());
+            }
+#endif
+            if (!openLibrary(library, names, { "NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5" }, extraDirs)) return false;
 #define CHATAIGNE_NDI_LOAD(name) name = reinterpret_cast<decltype(name)>(library.getFunction("NDIlib_" #name)); if (!name) return false;
             CHATAIGNE_NDI_LOAD(initialize)
             CHATAIGNE_NDI_LOAD(is_supported_CPU)
@@ -69,6 +92,9 @@ namespace VideoNetworkRuntime
             CHATAIGNE_NDI_LOAD(send_destroy)
             CHATAIGNE_NDI_LOAD(send_get_no_connections)
             CHATAIGNE_NDI_LOAD(send_send_video_v2)
+            // Optional on older runtimes ; fall back to synchronous send.
+            send_send_video_async_v2 = reinterpret_cast<decltype(send_send_video_async_v2)>(
+                library.getFunction("NDIlib_send_send_video_async_v2"));
             CHATAIGNE_NDI_LOAD(send_send_audio_v2)
 #undef CHATAIGNE_NDI_LOAD
             ready = is_supported_CPU() && initialize();
