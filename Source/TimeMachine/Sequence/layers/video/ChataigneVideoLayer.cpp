@@ -10,7 +10,25 @@
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "MPVPlayer.h"
 #include "Module/modules/video/NDIOutModule.h"
-#include "Module/ModuleIncludes.h"
+#include "Module/modules/video/VideoMonitorOutModule.h"
+
+namespace
+{
+	VideoMonitorOutModule* findFirstVideoMonitor()
+	{
+		if (ModuleManager::getInstanceWithoutCreating() == nullptr) return nullptr;
+		for (auto* m : ModuleManager::getInstance()->items)
+			if (auto* monitor = dynamic_cast<VideoMonitorOutModule*>(m))
+				return monitor;
+		return nullptr;
+	}
+
+	bool isVideoDestinationContainer(ControllableContainer* cc)
+	{
+		return dynamic_cast<NDIOutput*>(cc) != nullptr
+			|| dynamic_cast<VideoMonitorOutModule*>(cc) != nullptr;
+	}
+}
 
 ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params) :
 	VideoLayer(sequence, params),
@@ -38,13 +56,17 @@ ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params
 
 	uiHeight->setValue(130);
 	alpha = addFloatParameter("Alpha", "Visual opacity of this video layer", 1.0f, 0.0f, 1.0f);
-	ndiOutput = addTargetParameter("NDI Output", "Select the NDI output object for video and audio", ModuleManager::getInstance());
-	ndiOutput->targetType = TargetParameter::CONTAINER;
-	ndiOutput->maxDefaultSearchLevel = 4;
-	ndiOutput->defaultContainerTypeCheckFunc = [](ControllableContainer* cc)
-		{ return dynamic_cast<NDIOutput*>(cc) != nullptr; };
-	ndiOutput->typesFilter.add("NDI Output");
-	updateNDIOutput();
+
+	videoOutput = addTargetParameter("Video Output",
+		"Exclusive destination for this layer: a Video monitor out module or an NDI Output",
+		ModuleManager::getInstance());
+	videoOutput->targetType = TargetParameter::CONTAINER;
+	videoOutput->maxDefaultSearchLevel = 4;
+	videoOutput->defaultContainerTypeCheckFunc = &isVideoDestinationContainer;
+	videoOutput->typesFilter.add("NDI Output");
+	videoOutput->typesFilter.add("Video monitor out");
+	// Keep the legacy short name so projects that saved an NDI Output restore it.
+	videoOutput->setCustomShortName("ndiOutput");
 
 	spoutOutput = addBoolParameter("Spout Output", "Publish this layer as a Spout texture on Windows (Syphon on macOS)", false);
 	spoutName = addStringParameter("Spout Name", "Shared texture sender name", "Chataigne - Video Layer");
@@ -66,6 +88,14 @@ ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params
 			}
 		}
 	}
+
+	// Default local destination: first Video monitor out, else None.
+	if (videoOutput->targetContainer == nullptr)
+	{
+		if (auto* monitor = findFirstVideoMonitor())
+			videoOutput->setValueFromTarget(monitor);
+	}
+	updateVideoOutput();
 }
 
 ChataigneVideoLayer::~ChataigneVideoLayer()
@@ -140,17 +170,35 @@ void ChataigneVideoLayer::itemAdded(Module* m)
 {
 	AudioModule* am = dynamic_cast<AudioModule*>(m);
 	if (audioModule == nullptr && am != nullptr) setAudioModule(am);
+
+	if (videoOutput != nullptr && videoOutput->targetContainer == nullptr)
+		if (auto* monitor = dynamic_cast<VideoMonitorOutModule*>(m))
+			videoOutput->setValueFromTarget(monitor);
 }
 
 void ChataigneVideoLayer::itemsAdded(Array<Module*> modules)
 {
-	if (audioModule != nullptr) return;
-	for (auto& m : modules)
+	if (audioModule == nullptr)
 	{
-		if (AudioModule* am = dynamic_cast<AudioModule*>(m))
+		for (auto& m : modules)
 		{
-			setAudioModule(am);
-			break;
+			if (AudioModule* am = dynamic_cast<AudioModule*>(m))
+			{
+				setAudioModule(am);
+				break;
+			}
+		}
+	}
+
+	if (videoOutput != nullptr && videoOutput->targetContainer == nullptr)
+	{
+		for (auto& m : modules)
+		{
+			if (auto* monitor = dynamic_cast<VideoMonitorOutModule*>(m))
+			{
+				videoOutput->setValueFromTarget(monitor);
+				break;
+			}
 		}
 	}
 }
@@ -158,17 +206,17 @@ void ChataigneVideoLayer::itemsAdded(Array<Module*> modules)
 void ChataigneVideoLayer::itemRemoved(Module* m)
 {
 	if (audioModule == m) setAudioModule(nullptr);
+	if (videoOutput != nullptr && videoOutput->targetContainer == m)
+		videoOutput->resetValue();
 }
 
 void ChataigneVideoLayer::itemsRemoved(Array<Module*> modules)
 {
 	for (auto& m : modules)
 	{
-		if (audioModule == m)
-		{
-			setAudioModule(nullptr);
-			break;
-		}
+		if (audioModule == m) setAudioModule(nullptr);
+		if (videoOutput != nullptr && videoOutput->targetContainer == m)
+			videoOutput->resetValue();
 	}
 }
 
@@ -184,21 +232,35 @@ void ChataigneVideoLayer::updateSharedTextureOutput()
 		sharedTextureOutput->configure(spoutOutput->boolValue(), spoutName->stringValue(), spoutWidth->intValue(), spoutHeight->intValue());
 }
 
-void ChataigneVideoLayer::updateNDIOutput()
+void ChataigneVideoLayer::updateVideoOutput()
 {
-	NDIOutput* output = ndiOutput != nullptr ? ndiOutput->getTargetContainerAs<NDIOutput>() : nullptr;
-	const uint64_t id = output != nullptr ? output->routeId : 0;
-	if (ndiRouteId.exchange(id, std::memory_order_relaxed) == id) return;
+	uint64_t route = 0;
+	uint64_t ndiForPlayer = 0;
+
+	if (videoOutput != nullptr)
+	{
+		if (NDIOutput* output = videoOutput->getTargetContainerAs<NDIOutput>())
+		{
+			route = output->routeId;
+			ndiForPlayer = route;
+		}
+		else if (VideoMonitorOutModule* monitor = videoOutput->getTargetContainerAs<VideoMonitorOutModule>())
+		{
+			route = monitor->routeId;
+		}
+	}
+
+	videoRouteId.store(route, std::memory_order_relaxed);
 	if (moviePlayer != nullptr)
-		static_cast<MPVPlayer*>(moviePlayer.get())->setNdiRouteId(id);
+		static_cast<MPVPlayer*>(moviePlayer.get())->setNdiRouteId(ndiForPlayer);
 	if (overlapPlayer != nullptr)
-		static_cast<MPVPlayer*>(overlapPlayer.get())->setNdiRouteId(id);
+		static_cast<MPVPlayer*>(overlapPlayer.get())->setNdiRouteId(ndiForPlayer);
 }
 
 void ChataigneVideoLayer::syncPlaybackState()
 {
 	// Also synchronize targets resolved after loading the project.
-	updateNDIOutput();
+	updateVideoOutput();
 	applyAudioModuleToPlayers();
 	VideoLayer::syncPlaybackState();
 }
@@ -206,7 +268,7 @@ void ChataigneVideoLayer::syncPlaybackState()
 void ChataigneVideoLayer::onContainerParameterChangedInternal(Parameter* p)
 {
 	VideoLayer::onContainerParameterChangedInternal(p);
-	if (p == ndiOutput) updateNDIOutput();
+	if (p == videoOutput) updateVideoOutput();
 	if (p == spoutOutput || p == spoutName || p == spoutWidth || p == spoutHeight)
 		updateSharedTextureOutput();
 }
@@ -214,8 +276,8 @@ void ChataigneVideoLayer::onContainerParameterChangedInternal(Parameter* p)
 void ChataigneVideoLayer::afterLoadJSONDataInternal()
 {
 	VideoLayer::afterLoadJSONDataInternal();
-	updateNDIOutput();
 	applyAudioModuleToPlayers();
+	updateVideoOutput();
 }
 
 var ChataigneVideoLayer::getJSONData(bool includeNonOverriden)
@@ -247,6 +309,11 @@ void ChataigneVideoLayer::loadJSONDataInternal(var data)
 			}
 		}
 	}
+
+	// After controllables load: if no destination was restored, use first monitor.
+	if (videoOutput != nullptr && videoOutput->targetContainer == nullptr)
+		if (auto* monitor = findFirstVideoMonitor())
+			videoOutput->setValueFromTarget(monitor);
 }
 
 VideoLayerClip* ChataigneVideoLayer::createVideoClip()
@@ -262,8 +329,8 @@ VideoLayerClip* ChataigneVideoLayer::createVideoClip()
 VideoPlayerEngine* ChataigneVideoLayer::createVideoPlayer()
 {
 	auto* player = new MPVPlayer();
-	player->setNdiRouteId(ndiRouteId.load(std::memory_order_relaxed));
-	// Only push a module when we have one. Calling setTargetAudioModule(nullptr)
+	// NDI route is applied in updateVideoOutput() after the destination exists.
+	// Only push a Sound Card when we have one — setTargetAudioModule(nullptr)
 	// during construction used to switch macOS from CoreAudio to the PCM pipe.
 	if (audioModule != nullptr)
 		player->setTargetAudioModule(audioModule);

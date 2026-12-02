@@ -60,6 +60,9 @@ public:
 	VideoMonitorOutModule();
 	~VideoMonitorOutModule();
 
+	// Stable id for exclusive layer routing / CompositionSurface filtering.
+	uint64_t routeId = 0;
+
 	EnumParameter* monitor = nullptr;
 	BoolParameter* testCard = nullptr;
 

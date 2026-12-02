@@ -24,8 +24,8 @@ public:
 	ChataigneVideoLayer* chataigneVideoLayer;
 	std::unique_ptr<FloatSliderUI> alphaUI;
 	ModuleChooserUI moduleChooser { false };
-	Label ndiOutputLabel;
-	std::unique_ptr<TargetParameterUI> ndiOutputUI;
+	Label videoOutputLabel;
+	std::unique_ptr<TargetParameterUI> videoOutputUI;
 
 	void resizedInternalHeader(Rectangle<int>& r) override;
 	void resizedInternalContent(Rectangle<int>& r) override;

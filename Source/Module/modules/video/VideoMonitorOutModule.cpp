@@ -10,6 +10,7 @@
 */
 #include "Module/ModuleIncludes.h"
 #include "VideoMonitorOutModule.h"
+#include "TimeMachine/Sequence/layers/video/VideoRouteId.h"
 
 #if JUCE_WINDOWS
 #include <windows.h>
@@ -31,8 +32,13 @@ VideoMonitorOutWindow::VideoMonitorOutWindow(VideoMonitorOutModule* _module) :
 	surface->setWantsKeyboardFocus(false);
 	surface->setInterceptsMouseClicks(false, false);
 
-	// The monitor defaults to a plain black screen with the composition on it.
+	// Exclusive destination: only layers routed to this module's routeId.
 	surface->settings.blackBackground = true;
+	if (module != nullptr)
+	{
+		surface->outputFilter = module->routeId;
+		surface->lockOutputFilter = true;
+	}
 
 	updateSettings();
 
@@ -109,6 +115,7 @@ VideoMonitorOutModule::VideoMonitorOutModule() :
 	Module(getTypeString())
 {
 	setupIOConfiguration(false, false);
+	routeId = VideoRouteId::allocate();
 
 	monitor = moduleParams.addEnumParameter("Monitor", "The monitor the output window appears on. None closes the output window.");
 	monitor->addOption("None", -1);

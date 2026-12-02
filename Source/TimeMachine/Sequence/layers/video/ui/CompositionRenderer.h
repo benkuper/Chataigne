@@ -91,8 +91,9 @@ namespace CompositionRenderer
 		// Optional filtering (preview panel).
 		Sequence* sequenceFilter = nullptr;
 		VideoLayer* layerFilter = nullptr;
-		// 0 = full composition; other values are stable NDIOutput runtime IDs.
+		// VideoRouteId of the destination to show. With lockOutputFilter, 0 = none.
 		uint64_t outputFilter = 0;
+		bool lockOutputFilter = false; // true: match outputFilter only; false: 0 = unrestricted
 
 		// Minimum milliseconds between CPU read-backs on the holder GL thread.
 		// Preview keeps ~16; NDI/OMT should match their output FPS so unused

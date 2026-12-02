@@ -884,13 +884,6 @@ void MPVPlayer::setupAudio()
 	if (fileInfo.numChannels <= 0)
 		fileInfo.numChannels = 2;
 
-	if (!usingAudioPipe && mpv != nullptr)
-	{
-		if (mpv_set_property_string(mpv, "ao", "pcm") < 0)
-			return;
-		usingAudioPipe = true;
-	}
-
 	const bool isFirstSetup = audioProcessor == nullptr || audioModuleResolved != am;
 	if (isFirstSetup)
 	{

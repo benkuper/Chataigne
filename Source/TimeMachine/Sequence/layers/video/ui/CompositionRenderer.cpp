@@ -334,7 +334,7 @@ void CompositionRenderer::updateActiveCues()
 				if (video == nullptr || !video->enabled->boolValue()) continue;
 				auto* chataigneLayer = dynamic_cast<ChataigneVideoLayer*>(video);
 				const float layerAlpha = chataigneLayer != nullptr ? chataigneLayer->alpha->floatValue() : 1.0f;
-				const uint64_t outputId = chataigneLayer != nullptr ? chataigneLayer->ndiRouteId.load(std::memory_order_relaxed) : 0;
+				const uint64_t outputId = chataigneLayer != nullptr ? chataigneLayer->videoRouteId.load(std::memory_order_relaxed) : 0;
 				// During an overlap the incoming clip sits above the outgoing clip.
 				addCue(seq, *video, video->overlapClip.get(), video->overlapPlayer.get(), layerAlpha, outputId);
 				addCue(seq, *video, video->currentClip.get(), video->moviePlayer.get(), layerAlpha, outputId);
@@ -1042,9 +1042,17 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 	{
 		const Cue& cue = cues[i];
 		if ((sequenceFilter != nullptr && cue.sequence != sequenceFilter)
-			|| (layerFilter != nullptr && cue.layer != layerFilter)
-			|| (outputFilter != 0 && cue.outputId != outputFilter))
+			|| (layerFilter != nullptr && cue.layer != layerFilter))
 			continue;
+		if (lockOutputFilter)
+		{
+			if (outputFilter == 0 || cue.outputId != outputFilter)
+				continue;
+		}
+		else if (outputFilter != 0 && cue.outputId != outputFilter)
+		{
+			continue;
+		}
 
 		VideoPlayerEngine* engine = cue.engine;
 		if (engine == nullptr || !engine->isGLInit() || !engine->isFileLoaded()) continue;

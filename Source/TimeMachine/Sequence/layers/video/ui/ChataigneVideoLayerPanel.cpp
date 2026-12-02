@@ -27,15 +27,15 @@ ChataigneVideoLayerPanel::ChataigneVideoLayerPanel(ChataigneVideoLayer* layer) :
 	addAndMakeVisible(moduleChooser);
 	contentComponents.add(&moduleChooser);
 
-	ndiOutputLabel.setText("NDI", dontSendNotification);
-	ndiOutputLabel.setJustificationType(Justification::centredRight);
-	ndiOutputLabel.setInterceptsMouseClicks(false, false);
-	addAndMakeVisible(ndiOutputLabel);
-	contentComponents.add(&ndiOutputLabel);
+	videoOutputLabel.setText("Video", dontSendNotification);
+	videoOutputLabel.setJustificationType(Justification::centredRight);
+	videoOutputLabel.setInterceptsMouseClicks(false, false);
+	addAndMakeVisible(videoOutputLabel);
+	contentComponents.add(&videoOutputLabel);
 
-	ndiOutputUI.reset(chataigneVideoLayer->ndiOutput->createTargetUI());
-	addAndMakeVisible(ndiOutputUI.get());
-	contentComponents.add(ndiOutputUI.get());
+	videoOutputUI.reset(chataigneVideoLayer->videoOutput->createTargetUI());
+	addAndMakeVisible(videoOutputUI.get());
+	contentComponents.add(videoOutputUI.get());
 
 	chataigneVideoLayer->addVideoLayerListener(this);
 }
@@ -60,8 +60,8 @@ void ChataigneVideoLayerPanel::resizedInternalContent(Rectangle<int>& r)
 		alphaUI->setBounds(r.removeFromTop(16).reduced(2));
 		moduleChooser.setBounds(r.removeFromTop(18).reduced(2));
 		Rectangle<int> selector = r.removeFromTop(22);
-		ndiOutputLabel.setBounds(selector.removeFromLeft(42));
-		ndiOutputUI->setBounds(selector.reduced(2));
+		videoOutputLabel.setBounds(selector.removeFromLeft(42));
+		videoOutputUI->setBounds(selector.reduced(2));
 	}
 }
 

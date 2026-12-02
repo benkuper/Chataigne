@@ -1,4 +1,5 @@
 #include "NDIOutModule.h"
+#include "TimeMachine/Sequence/layers/video/VideoRouteId.h"
 #include <algorithm>
 #include <cmath>
 
@@ -6,7 +7,6 @@ using namespace juce;
 
 namespace
 {
-    std::atomic<uint64_t> nextNDIRouteId { 1 };
     std::mutex ndiModulesLock;
     std::vector<NDIOutModule*> ndiModules;
     constexpr int ndiAudioRate = 48000;
@@ -14,7 +14,7 @@ namespace
 
 NDIOutput::NDIOutput() : BaseItem("NDI Output")
 {
-    routeId = nextNDIRouteId.fetch_add(1, std::memory_order_relaxed);
+    routeId = VideoRouteId::allocate();
     streamName = addStringParameter("Stream Name", "NDI source name", "Chataigne");
     width = addIntParameter("Width", "Output width in pixels", 1280, 16, 8192);
     height = addIntParameter("Height", "Output height in pixels", 720, 16, 8192);
@@ -152,6 +152,7 @@ void NDIOutModule::updateOutput()
             {
                 surface.reset(new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance()));
                 surface->outputFilter = c.id;
+                surface->lockOutputFilter = true;
                 surface->setInterceptsMouseClicks(false, false);
                 surface->setWantsKeyboardFocus(false);
             }

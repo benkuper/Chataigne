@@ -35,10 +35,12 @@ public:
 
 	ChataigneSequence* chataigneSequence;
 	FloatParameter* alpha = nullptr;
-	TargetParameter* ndiOutput = nullptr;
-	// GL and PCM threads only read the stable route identifier.
-	std::atomic<uint64_t> ndiRouteId { 0 };
-	void updateNDIOutput();
+	// Exclusive program destination: Video monitor out module or NDI Output.
+	// Short name kept as ndiOutput so older projects restore their NDI target.
+	TargetParameter* videoOutput = nullptr;
+	// Cue routing id for CompositionSurface filters (0 = None).
+	std::atomic<uint64_t> videoRouteId { 0 };
+	void updateVideoOutput();
 	void syncPlaybackState() override;
 
 	AudioModule* audioModule = nullptr;
