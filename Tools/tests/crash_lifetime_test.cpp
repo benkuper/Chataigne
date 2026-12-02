@@ -1,5 +1,7 @@
 #include "MainIncludes.h"
 #include "TimeMachine/TimeMachineIncludes.h"
+#include "Common/Command/BaseCommandHandler.h"
+#include "Module/ModuleCommandTester.h"
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -99,6 +101,8 @@ static void testAudioModuleDestruction()
     for (int i = 0; i < 3; ++i)
     {
         auto module = std::make_unique<AudioModule>();
+        module->commandTester->setCommand(module->getCommandDefinitionFor("", "Play audio file"));
+        check(module->commandTester->command != nullptr, "standalone sound card has a live command tester");
         auto* first = static_cast<ChataigneAudioLayer*>(sequence.layerManager->addItem(
             new ChataigneAudioLayer(&sequence, var()), var(), false));
         auto* second = static_cast<ChataigneAudioLayer*>(sequence.layerManager->addItem(
@@ -245,6 +249,28 @@ static void testDashboardMenuLifetime()
     check(ModalComponentManager::getInstance()->getModalComponent(0) == nullptr, "a removed manager cannot open a dashboard menu");
 }
 
+static void testAudioCommandTeardown()
+{
+    auto* modules = ModuleManager::getInstance();
+    auto* audio = static_cast<AudioModule*>(modules->addItem(new AudioModule(), var(), false));
+    auto survivingCommand = std::make_unique<PlayAudioFileCommand>(audio, ACTION, var(), nullptr);
+    auto commandRemovedDuringClear = std::make_unique<PlayAudioFileCommand>(audio, ACTION, var(), nullptr);
+    auto removedNodeID = commandRemovedDuringClear->graphID;
+    audio->isClearing = true;
+    commandRemovedDuringClear.reset();
+    check(audio->graph.getNodeForId(removedNodeID) == nullptr, "a clearing module releases a deleted command's processor");
+    audio->isClearing = false;
+
+    audio->commandTester->setCommand(audio->getCommandDefinitionFor("", "Play audio file"));
+    check(dynamic_cast<PlayAudioFileCommand*>(audio->commandTester->command.get()) != nullptr,
+        "sound card command tester has a live command before File New");
+    Engine::mainEngine->createNewGraph();
+    check(survivingCommand->audioModule == nullptr && survivingCommand->currentProcessor == nullptr,
+        "File New detaches surviving commands before destroying the audio graph");
+    survivingCommand.reset();
+    pumpMessages(30);
+}
+
 static void testPresetInterpolation()
 {
     CVGroup group;
@@ -351,6 +377,7 @@ int main(int argc, char** argv)
             testRouterValuesCannotBeAddedManually();
             testDashboardMenuLifetime();
             testAudioModuleDestruction();
+            testAudioCommandTeardown();
             testPresetInterpolation();
             std::cout << "Crash lifetime regression tests passed\n";
         }

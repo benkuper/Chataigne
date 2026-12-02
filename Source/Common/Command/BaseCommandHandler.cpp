@@ -63,7 +63,8 @@ void BaseCommandHandler::setCommand(CommandDefinition* commandDef)
 		{
 			command->module->removeInspectableListener(this);
 
-			if (command->module->templateManager != nullptr && !command->module->isClearing)
+			if (!command->module->isBeingDestroyed && !command->module->isClearing
+				&& command->module->templateManager != nullptr)
 			{
 				command->module->templateManager->removeBaseManagerListener(this);
 			}
