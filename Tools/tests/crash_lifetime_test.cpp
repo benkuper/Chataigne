@@ -37,6 +37,12 @@ struct CallbackListener : ParameterListener
     void parameterValueChanged(Parameter*) override { callback(); }
 };
 
+struct AsyncParameterCallback : Parameter::AsyncListener
+{
+    std::function<void()> callback;
+    void newMessage(const Parameter::ParameterEvent&) override { callback(); }
+};
+
 static void testParameterDeletion()
 {
     for (int mode = 0; mode < 4; ++mode)
@@ -105,6 +111,64 @@ static void testAudioModuleDestruction()
         sequence.updateLTCSender();
         sequence.layerManager->clear();
     }
+}
+
+static void testQueuedParameterDestruction()
+{
+    auto parameter = std::make_unique<FloatParameter>("Queued value", "", 0);
+    auto* raw = parameter.get();
+    int calls = 0;
+    CallbackListener listener;
+    listener.callback = [&] { ++calls; };
+    raw->addParameterListener(&listener);
+    std::thread producer([raw] { raw->setValue(1); });
+    producer.join();
+    std::thread destroyBeforeDelivery([&] { parameter.reset(); });
+    destroyBeforeDelivery.join();
+    pumpMessages(30);
+    check(calls == 0, "queued update is cancelled before delivery after worker destruction");
+
+    parameter = std::make_unique<FloatParameter>("Reentrant value", "", 0);
+    AsyncParameterCallback deletingListener, followingListener, coalescedListener;
+    deletingListener.callback = [&] { parameter.reset(); };
+    followingListener.callback = [&] { ++calls; };
+    coalescedListener.callback = followingListener.callback;
+    parameter->addAsyncParameterListener(&deletingListener);
+    parameter->addAsyncParameterListener(&followingListener);
+    parameter->addAsyncCoalescedParameterListener(&coalescedListener);
+    parameter->setValue(1);
+    pumpMessages(30);
+    check(parameter == nullptr && calls == 0, "notifier stops if a synchronous listener deletes its owner");
+
+    parameter = std::make_unique<FloatParameter>("In-flight value", "", 0);
+    raw = parameter.get();
+    WaitableEvent deliveryStarted, destroyStarted;
+    std::atomic<bool> destroyed{false};
+    bool waitedForDelivery = false;
+    listener.callback = [&]
+    {
+        deliveryStarted.signal();
+        if (destroyStarted.wait(1000))
+        {
+            Thread::sleep(30);
+            waitedForDelivery = !destroyed.load();
+        }
+    };
+    parameter->addParameterListener(&listener);
+    std::thread post([raw] { raw->setValue(1); });
+    post.join();
+    std::thread destroyDuringDelivery([&]
+    {
+        if (deliveryStarted.wait(2000))
+        {
+            destroyStarted.signal();
+            parameter.reset();
+            destroyed.store(true);
+        }
+    });
+    pumpMessages(60);
+    destroyDuringDelivery.join();
+    check(waitedForDelivery && destroyed.load(), "worker destruction waits for message-thread notification to finish");
 }
 
 static void testRouterValuesCannotBeAddedManually()
@@ -262,6 +326,7 @@ int main(int argc, char** argv)
         else
         {
             testParameterDeletion();
+            testQueuedParameterDestruction();
             testRouterValuesCannotBeAddedManually();
             testDashboardMenuLifetime();
             testAudioModuleDestruction();
