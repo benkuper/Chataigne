@@ -9,18 +9,15 @@ jobs:
     name: Windows
     # if: false # always skip job
     runs-on: windows-2022
+    outputs:
+      signpath-artifact-id: ${{ steps.signpath_input.outputs.artifact-id }}
     strategy:
       matrix:
-        include:
-        - arch: win-x64
-          buildFolder: "VisualStudio2022_CI"
-          installerName: install
-
-        - arch: win7-x64
-          buildFolder: "VisualStudio2022_Win7CI"
-          installerName: installWin7
-
+        arch: ${{ github.ref == 'refs/heads/signpath-test' && fromJSON('["win-x64"]') || fromJSON('["win-x64", "win7-x64"]') }}
       fail-fast: false
+    env:
+      WindowsBuildFolder: ${{ matrix.arch == 'win-x64' && 'VisualStudio2022_CI' || 'VisualStudio2022_Win7CI' }}
+      WindowsInstaller: ${{ matrix.arch == 'win-x64' && 'install' || 'installWin7' }}
 
     steps:
       - name: Checkout repo
@@ -51,7 +48,7 @@ jobs:
           Get-Content "$env:temp\vcvars.txt" | Foreach-Object { if ($_ -match "^(.*?)=(.*)$") { Set-Content "env:\$($matches[1])" $matches[2] }}
      
       - name: Build
-        run:  msbuild "Builds/${{ matrix.buildFolder }}/${{ env.ProjectName }}.sln" /p:PreferredToolArchitecture=x64 /m /verbosity:normal /p:Configuration=${{ steps.set_variables.outputs.config }}
+        run:  msbuild "Builds/${{ env.WindowsBuildFolder }}/${{ env.ProjectName }}.sln" /p:PreferredToolArchitecture=x64 /m /verbosity:normal /p:Configuration=${{ steps.set_variables.outputs.config }}
 
       - name: Preserve Windows symbols
         if: matrix.arch == 'win-x64'
@@ -60,7 +57,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $symbolName = '${{ env.ProjectName }}-${{ steps.set_variables.outputs.suffix }}.pdb'
-          $pdb = 'Builds/${{ matrix.buildFolder }}/x64/${{ steps.set_variables.outputs.config }}/App/${{ env.ProjectName }}.pdb'
+          $pdb = 'Builds/${{ env.WindowsBuildFolder }}/x64/${{ steps.set_variables.outputs.config }}/App/${{ env.ProjectName }}.pdb'
           $exe = 'Binaries/CI/App/${{ env.ProjectName }}.exe'
           if (!(Test-Path -LiteralPath $pdb) -or (Get-Item -LiteralPath $pdb).Length -eq 0) { throw 'The matching PDB is missing or empty.' }
           New-Item -ItemType Directory -Path Binaries/windows-symbols -Force | Out-Null
@@ -85,7 +82,7 @@ jobs:
           retention-days: 90
 
       - name: Compress PDB for upload
-        if: matrix.arch == 'win-x64'
+        if: matrix.arch == 'win-x64' && github.ref != 'refs/heads/signpath-test'
         id: compress_pdb
         shell: powershell
         run: |
@@ -98,7 +95,7 @@ jobs:
           "archive-path=$archive" | Out-File -FilePath $Env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Upload PDB
-        if: matrix.arch == 'win-x64'
+        if: matrix.arch == 'win-x64' && github.ref != 'refs/heads/signpath-test'
         uses: ./.github/actions/upload
         with:
           pkg-name: ${{ steps.compress_pdb.outputs.archive-path }}
@@ -161,26 +158,127 @@ jobs:
         if: matrix.arch == 'win-x64'
         shell: powershell
         run: |
-          ./Tools/tests/run_video_network_output_test.ps1 -RuntimeOnly -BuildFolder ${{ matrix.buildFolder }} -Configuration ${{ steps.set_variables.outputs.config }} -RuntimeDirectory Binaries/CI/App
+          ./Tools/tests/run_video_network_output_test.ps1 -RuntimeOnly -BuildFolder ${{ env.WindowsBuildFolder }} -Configuration ${{ steps.set_variables.outputs.config }} -RuntimeDirectory Binaries/CI/App
 
       - name: Create Package
         id: create_package
         shell: powershell
         run: |
           Set-Variable -Name "PKGNAME" -Value "${{ env.ProjectName }}-${{ steps.set_variables.outputs.suffix }}"
-          &"C:/Program Files (x86)/Inno Setup 6/ISCC.exe" "${{ github.workspace }}/${{ matrix.installerName }}.iss" /O. /F$PKGNAME
+          if ($env:GITHUB_REF -eq 'refs/heads/signpath-test') { $PKGNAME = 'Chataigne-win-x64-signpath-test' }
+          &"C:/Program Files (x86)/Inno Setup 6/ISCC.exe" "${{ github.workspace }}/${{ env.WindowsInstaller }}.iss" /O. /F$PKGNAME
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
           echo "pkg-name=$PKGNAME.exe" | Out-File -FilePath $Env:GITHUB_OUTPUT -Encoding utf8 -Append
         working-directory: ./Binaries/CI/App
 
       - name: Upload
+        if: github.ref != 'refs/heads/signpath-test'
         uses: ./.github/actions/upload
         with:
           pkg-name: ./Binaries/CI/App/${{ steps.create_package.outputs.pkg-name }}
           sftp-config: ${{ secrets.RELEASE_SFTP_CONFIG }}
 
+      - name: Archive unsigned SignPath test installer
+        if: github.ref == 'refs/heads/signpath-test'
+        id: signpath_input
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signpath-test-unsigned-${{ github.run_attempt }}
+          path: Binaries/CI/App/${{ steps.create_package.outputs.pkg-name }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  signpath_test:
+    name: SignPath test signature
+    if: github.repository == 'benkuper/Chataigne' && github.ref == 'refs/heads/signpath-test'
+    needs: windows
+    runs-on: windows-2022
+    environment: signpath-test
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check SignPath settings
+        id: settings
+        shell: powershell
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_TEST_CERT_THUMBPRINT: ${{ vars.SIGNPATH_TEST_CERT_THUMBPRINT }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if (!$env:SIGNPATH_ORGANIZATION_ID -and !$env:SIGNPATH_TEST_CERT_THUMBPRINT -and !$env:SIGNPATH_API_TOKEN) {
+            Write-Host '::warning::SignPath is not configured. This run only built the unsigned installer.'
+            'Built the unsigned installer only. Configure the `signpath-test` environment to enable signing.' | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+            exit 0
+          }
+          if ($env:SIGNPATH_ORGANIZATION_ID -notmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -or
+              ($env:SIGNPATH_TEST_CERT_THUMBPRINT -replace '\s', '') -notmatch '^[0-9a-f]{40}$' -or
+              !$env:SIGNPATH_API_TOKEN) {
+            throw 'Set the SignPath organization UUID, the test certificate thumbprint, and the CI user token in the signpath-test environment.'
+          }
+          'enabled=true' | Out-File $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Sign Windows installer with the test certificate
+        if: steps.settings.outputs.enabled == 'true'
+        id: signpath
+        uses: SignPath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: chataigne
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: windows-installer-test
+          github-artifact-id: ${{ needs.windows.outputs.signpath-artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signpath-signed
+
+      - name: Verify the returned installer signature
+        if: steps.settings.outputs.enabled == 'true'
+        shell: powershell
+        env:
+          EXPECTED_THUMBPRINT: ${{ vars.SIGNPATH_TEST_CERT_THUMBPRINT }}
+          SIGNING_REQUEST_URL: ${{ steps.signpath.outputs.signing-request-web-url }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = 'signpath-signed/Chataigne-win-x64-signpath-test.exe'
+          $cert = (Get-AuthenticodeSignature -LiteralPath $installer).SignerCertificate
+          $expected = $env:EXPECTED_THUMBPRINT -replace '\s', ''
+          if (!$cert -or $cert.Thumbprint -ne $expected -or $cert.Subject -ne $cert.Issuer) {
+            throw 'Installer is not signed with the expected self-signed test certificate.'
+          }
+          # Trust only the pinned public certificate, only on this disposable runner.
+          $root = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
+          $added = $false
+          $root.Open('ReadWrite')
+          try {
+            if ($cert.Thumbprint -notin $root.Certificates.Thumbprint) {
+              $root.Add($cert)
+              $added = $true
+            }
+            $signature = Get-AuthenticodeSignature -LiteralPath $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $expected) {
+              throw "Authenticode verification failed: $($signature.Status) ($($signature.StatusMessage))."
+            }
+          } finally {
+            if ($added) { $root.Remove($cert) }
+            $root.Close()
+          }
+          "Verified installer Authenticode signature with test certificate ``$expected``." | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          "[SignPath request]($env:SIGNING_REQUEST_URL)" | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Archive verified test-signed installer
+        if: steps.settings.outputs.enabled == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signpath-test-signed-${{ github.run_attempt }}
+          path: signpath-signed/Chataigne-win-x64-signpath-test.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   osx:
-    # if: false # tmp disable
+    if: github.ref != 'refs/heads/signpath-test'
     name: OSX
     runs-on: macos-latest
     
@@ -342,6 +440,7 @@ jobs:
 
   linux:
     name: Linux (x64)
+    if: github.ref != 'refs/heads/signpath-test'
     runs-on: ubuntu-22.04
 
     steps:
@@ -665,6 +764,7 @@ jobs:
 
   raspberrypi:
     name: Raspberry Pi (Cross-Compile)
+    if: github.ref != 'refs/heads/signpath-test'
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
