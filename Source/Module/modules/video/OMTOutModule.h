@@ -56,6 +56,9 @@ public:
 	// settings and the current size. Message thread.
 	void updateOutput();
 
+	// Stable id for exclusive layer routing / CompositionSurface filtering.
+	uint64_t routeId = 0;
+
 	BoolParameter* testCard = nullptr;
 	StringParameter* streamName = nullptr;
 	IntParameter* width = nullptr;

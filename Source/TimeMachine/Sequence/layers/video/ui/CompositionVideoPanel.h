@@ -5,7 +5,7 @@
     Created: 27 Sep 2026
 
     Dockable/floating organicui window that views one exclusive video destination
-    (Video monitor out or NDI Output) via a CompositionSurface filter.
+    (Video monitor out, NDI Output, or OMT out) via a CompositionSurface filter.
 
   ==============================================================================
 */
@@ -42,11 +42,15 @@ private:
 	void rebuildOutputChooser();
 	void applySelectedOutputFilter();
 	void syncSelectedOutputLook();
+	bool resolveSelectedOutputSize(int& width, int& height) const;
+	void layoutSurfaceToOutputAspect();
 
 	// Parallel to combo ids (1-based): chooserRouteIds[id - 1].
 	Array<uint64_t> chooserRouteIds;
 	int lastDestinationCount = -1;
 	int rebuildTicks = 0;
+	int previewOutputWidth = 0;
+	int previewOutputHeight = 0;
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompositionVideoPanel)
 };
