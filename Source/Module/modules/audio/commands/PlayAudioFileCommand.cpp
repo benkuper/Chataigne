@@ -51,21 +51,36 @@ PlayAudioFileCommand::PlayAudioFileCommand(AudioModule* _module, CommandContext 
 
 PlayAudioFileCommand::~PlayAudioFileCommand()
 {
-	if (audioModule != nullptr && !audioModule->isClearing)
-	{
-		audioModule->removeAudioModuleListener(this);
-		audioModule->graph.removeNode(graphID);
-	}
+	detachFromAudioModule();
+	transportSource.setSource(nullptr);
+}
 
-	currentProcessor->clear();
-	currentProcessor = nullptr;
+void PlayAudioFileCommand::audioModuleWillBeDestroyed(AudioModule* module)
+{
+	if (module == audioModule) detachFromAudioModule();
+}
+
+void PlayAudioFileCommand::detachFromAudioModule()
+{
+	auto* module = std::exchange(audioModule, nullptr);
+	// The graph owns the processor and may delete it on removeNode().
+	if (auto* processor = std::exchange(currentProcessor, nullptr))
+		processor->clear();
+
+	if (module != nullptr)
+	{
+		// A clearing module can outlive this command (for example its command
+		// tester). Never leave a destroyed command in the module's listener list.
+		module->removeAudioModuleListener(this);
+		if (!module->isBeingDestroyed) module->graph.removeNode(graphID);
+	}
 }
 
 void PlayAudioFileCommand::updateSelectedOutChannels()
 {
 	selectedOutChannels.clear();
 
-	if (audioModule == nullptr) return;
+	if (audioModule == nullptr || currentProcessor == nullptr) return;
 
 	audioModule->graph.disconnectNode(graphID);
 
@@ -138,7 +153,7 @@ void PlayAudioFileCommand::onControllableFeedbackUpdate(ControllableContainer* c
 
 void PlayAudioFileCommand::triggerInternal(int multiplexIndex)
 {
-	if (readerSource.get() == nullptr) return;
+	if (audioModule == nullptr || readerSource.get() == nullptr) return;
 	transportSource.setPosition(0);
 	transportSource.start();
 	audioModule->outActivityTrigger->trigger();
@@ -147,10 +162,10 @@ void PlayAudioFileCommand::triggerInternal(int multiplexIndex)
 // PROCESSOR
 
 PlayAudioFileCommandProcessor::PlayAudioFileCommandProcessor(PlayAudioFileCommand* _command) :
-	command(_command),
 	rmsCount(0),
 	tempRMS(0),
-	currentEnveloppe(0)
+	currentEnveloppe(0),
+	command(_command)
 {
 }
 
@@ -161,6 +176,7 @@ PlayAudioFileCommandProcessor::~PlayAudioFileCommandProcessor()
 
 void PlayAudioFileCommandProcessor::clear()
 {
+	const ScopedLock lock(getCallbackLock());
 	command = nullptr;
 }
 
@@ -171,16 +187,19 @@ const String PlayAudioFileCommandProcessor::getName() const
 
 void PlayAudioFileCommandProcessor::prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock)
 {
+	const ScopedLock lock(getCallbackLock());
 	if (command != nullptr && command->readerSource.get() != nullptr) command->channelRemapAudioSource.prepareToPlay(maximumExpectedSamplesPerBlock, sampleRate);
 }
 
 void PlayAudioFileCommandProcessor::releaseResources()
 {
+	const ScopedLock lock(getCallbackLock());
 	if (command != nullptr) command->channelRemapAudioSource.releaseResources();
 }
 
 void PlayAudioFileCommandProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiMessages)
 {
+	const ScopedLock lock(getCallbackLock());
 	if (command == nullptr || command->readerSource.get() == nullptr || !command->transportSource.isPlaying())
 	{
 		buffer.clear();

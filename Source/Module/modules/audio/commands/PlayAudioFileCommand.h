@@ -24,7 +24,7 @@ public:
 
 	FileParameter * audioFile;
 	FloatParameter* volume;
-	PlayAudioFileCommandProcessor * currentProcessor;
+	PlayAudioFileCommandProcessor* currentProcessor = nullptr;
 
 	std::unique_ptr<AudioFormatReaderSource> readerSource;
 	AudioFormatManager formatManager;
@@ -40,7 +40,7 @@ public:
 	int numActiveOutputs;
 
 	void updateSelectedOutChannels();
-	//void audioSetupChanged() override;
+	void audioModuleWillBeDestroyed(AudioModule*) override;
 
 	AudioProcessorGraph::NodeID graphID;
 
@@ -52,6 +52,9 @@ public:
 	void triggerInternal(int multiplexIndex) override;
 
 	static BaseCommand * create(ControllableContainer * module, CommandContext context, var params, Multiplex * multiplex) { return new PlayAudioFileCommand((AudioModule *)module, context, params, multiplex); }
+
+private:
+	void detachFromAudioModule();
 };
 
 
@@ -62,8 +65,6 @@ class PlayAudioFileCommandProcessor :
 public:
 	PlayAudioFileCommandProcessor(PlayAudioFileCommand * command);
 	~PlayAudioFileCommandProcessor();
-
-	PlayAudioFileCommand * command;
 
 	const int minEnveloppeSamples = 1024;
 	int rmsCount;
@@ -89,4 +90,7 @@ public:
 	virtual void changeProgramName(int index, const String & newName) override;
 	virtual void getStateInformation(juce::MemoryBlock & destData) override;
 	virtual void setStateInformation(const void * data, int sizeInBytes) override;
+
+private:
+	PlayAudioFileCommand* command;
 };

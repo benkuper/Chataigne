@@ -72,6 +72,7 @@ void Module::clearItem()
 {
 	BaseItem::clearItem();
 
+	if (commandTester != nullptr) commandTester->clearItem();
 	if (templateManager != nullptr) templateManager->clear();
 }
 

@@ -1,5 +1,8 @@
 #include "MainIncludes.h"
 #include "TimeMachine/TimeMachineIncludes.h"
+#include "TimeMachine/Sequence/layers/video/MPVPlayer.h"
+#include "Common/Command/BaseCommandHandler.h"
+#include "Module/ModuleCommandTester.h"
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -35,6 +38,18 @@ struct CallbackListener : ParameterListener
 {
     std::function<void()> callback;
     void parameterValueChanged(Parameter*) override { callback(); }
+};
+
+struct AsyncParameterCallback : Parameter::AsyncListener
+{
+    std::function<void()> callback;
+    void newMessage(const Parameter::ParameterEvent&) override { callback(); }
+};
+
+struct FeedbackCallback : ControllableContainerListener
+{
+    std::function<void()> callback;
+    void controllableFeedbackUpdate(ControllableContainer*, Controllable*) override { callback(); }
 };
 
 static void testParameterDeletion()
@@ -87,6 +102,8 @@ static void testAudioModuleDestruction()
     for (int i = 0; i < 3; ++i)
     {
         auto module = std::make_unique<AudioModule>();
+        module->commandTester->setCommand(module->getCommandDefinitionFor("", "Play audio file"));
+        check(module->commandTester->command != nullptr, "standalone sound card has a live command tester");
         auto* first = static_cast<ChataigneAudioLayer*>(sequence.layerManager->addItem(
             new ChataigneAudioLayer(&sequence, var()), var(), false));
         auto* second = static_cast<ChataigneAudioLayer*>(sequence.layerManager->addItem(
@@ -105,6 +122,162 @@ static void testAudioModuleDestruction()
         sequence.updateLTCSender();
         sequence.layerManager->clear();
     }
+}
+
+static void testQueuedParameterDestruction()
+{
+    auto parameter = std::make_unique<FloatParameter>("Queued value", "", 0);
+    auto* raw = parameter.get();
+    int calls = 0;
+    CallbackListener listener;
+    listener.callback = [&] { ++calls; };
+    raw->addParameterListener(&listener);
+    std::thread producer([raw] { raw->setValue(1); });
+    producer.join();
+    std::thread destroyBeforeDelivery([&] { parameter.reset(); });
+    destroyBeforeDelivery.join();
+    pumpMessages(30);
+    check(calls == 0, "queued update is cancelled before delivery after worker destruction");
+
+    parameter = std::make_unique<FloatParameter>("Reentrant value", "", 0);
+    AsyncParameterCallback deletingListener, followingListener, coalescedListener;
+    deletingListener.callback = [&] { parameter.reset(); };
+    followingListener.callback = [&] { ++calls; };
+    coalescedListener.callback = followingListener.callback;
+    parameter->addAsyncParameterListener(&deletingListener);
+    parameter->addAsyncParameterListener(&followingListener);
+    parameter->addAsyncCoalescedParameterListener(&coalescedListener);
+    parameter->setValue(1);
+    pumpMessages(30);
+    check(parameter == nullptr && calls == 0, "notifier stops if a synchronous listener deletes its owner");
+
+    parameter = std::make_unique<FloatParameter>("In-flight value", "", 0);
+    raw = parameter.get();
+    WaitableEvent deliveryStarted, destroyStarted;
+    std::atomic<bool> destroyed{false};
+    bool waitedForDelivery = false;
+    listener.callback = [&]
+    {
+        deliveryStarted.signal();
+        if (destroyStarted.wait(1000))
+        {
+            Thread::sleep(30);
+            waitedForDelivery = !destroyed.load();
+        }
+    };
+    parameter->addParameterListener(&listener);
+    std::thread post([raw] { raw->setValue(1); });
+    post.join();
+    std::thread destroyDuringDelivery([&]
+    {
+        if (deliveryStarted.wait(2000))
+        {
+            destroyStarted.signal();
+            parameter.reset();
+            destroyed.store(true);
+        }
+    });
+    pumpMessages(60);
+    destroyDuringDelivery.join();
+    check(waitedForDelivery && destroyed.load(), "worker destruction waits for message-thread notification to finish");
+}
+
+static void testReentrantContainerFeedback()
+{
+    auto container = std::make_unique<ControllableContainer>("Values");
+    auto* value = container->addFloatParameter("Axis", "", 0);
+    FeedbackCallback deletingListener, followingListener;
+    int followingCalls = 0;
+    deletingListener.callback = [&] { container.reset(); };
+    followingListener.callback = [&] { ++followingCalls; };
+    container->addControllableContainerListener(&deletingListener);
+    container->addControllableContainerListener(&followingListener);
+    value->setValue(1);
+    check(container == nullptr && followingCalls == 0, "feedback stops when the value and its container are deleted");
+}
+
+static void testRouterValuesCannotBeAddedManually()
+{
+    ModuleRouter router;
+    GenericManagerEditor<ModuleRouterValue> editor(&router.sourceValues, true);
+    PopupMenu menu;
+    editor.addPopupMenuItems(&menu);
+    check(menu.getNumItems() == 0, "router source values do not expose Add or Paste");
+    editor.handleMenuSelectedID(1101);
+    check(editor.addItemFromMenu(true) == nullptr && router.sourceValues.createItem() == nullptr,
+        "router rejects an add action without a source");
+
+    Module source("Source");
+    auto* value = source.valuesCC.addFloatParameter("Source value", "", 0);
+    router.setSourceModule(&source);
+    check(router.getRouterValueForControllable(value) != nullptr, "a real source still creates its router values");
+    router.setSourceModule(nullptr);
+}
+
+static void testDashboardMenuLifetime()
+{
+    auto* dashboards = DashboardManager::getInstance();
+    dashboards->editMode->setValue(true);
+    auto* dashboard = dashboards->addItem(new Dashboard(), var(), false);
+    DashboardManagerView view("Dashboards", dashboards);
+    view.setCurrentDashboard(dashboard);
+    auto* canvas = view.currentItemManagerUI.get();
+    check(canvas != nullptr, "dashboard canvas is available");
+
+    auto finishMenu = [](int result)
+    {
+        auto* modal = ModalComponentManager::getInstance()->getModalComponent(0);
+        check(modal != nullptr, "dashboard menu is open");
+        modal->exitModalState(result);
+    };
+
+    canvas->showMenuAndAddItem(false, { 10, 10 });
+    finishMenu(-2);
+    pumpMessages(30);
+    check(dashboard->itemManager.items.size() == 1
+        && dynamic_cast<DashboardCommentItem*>(dashboard->itemManager.items[0]) != nullptr, "dashboard can still add a comment");
+
+    canvas->showMenuAndAddItem(false, { 10, 10 });
+    finishMenu(-2);
+    dashboards->removeItems({ dashboard }, false);
+    check(view.currentItemManagerUI == nullptr && view.currentDashboard == nullptr, "bulk removal drops the old canvas");
+    pumpMessages(30);
+
+    auto manager = std::make_unique<DashboardItemManager>();
+    auto orphanedCanvas = std::make_unique<DashboardItemManagerUI>(manager.get());
+    manager.reset();
+    orphanedCanvas->showMenuAndAddItem(false, { 10, 10 });
+    check(ModalComponentManager::getInstance()->getModalComponent(0) == nullptr, "a removed manager cannot open a dashboard menu");
+}
+
+static void testAudioCommandTeardown()
+{
+    auto* modules = ModuleManager::getInstance();
+    auto* audio = static_cast<AudioModule*>(modules->addItem(new AudioModule(), var(), false));
+    auto survivingCommand = std::make_unique<PlayAudioFileCommand>(audio, ACTION, var(), nullptr);
+    auto commandRemovedDuringClear = std::make_unique<PlayAudioFileCommand>(audio, ACTION, var(), nullptr);
+    auto removedNodeID = commandRemovedDuringClear->graphID;
+    audio->isClearing = true;
+    commandRemovedDuringClear.reset();
+    check(audio->graph.getNodeForId(removedNodeID) == nullptr, "a clearing module releases a deleted command's processor");
+    audio->isClearing = false;
+
+    audio->commandTester->setCommand(audio->getCommandDefinitionFor("", "Play audio file"));
+    check(dynamic_cast<PlayAudioFileCommand*>(audio->commandTester->command.get()) != nullptr,
+        "sound card command tester has a live command before File New");
+
+    MPVPlayer player;
+    audio->currentSampleRate = 48000;
+    player.setTargetAudioModule(audio);
+    player.setupAudio();
+    check(player.getAudioProcessor() != nullptr, "video player has an audio graph node before File New");
+    Engine::mainEngine->createNewGraph();
+    check(survivingCommand->audioModule == nullptr && survivingCommand->currentProcessor == nullptr,
+        "File New detaches surviving commands before destroying the audio graph");
+    check(player.targetAudioModule == nullptr && player.getAudioProcessor() == nullptr,
+        "File New detaches an MPV player that outlives its audio graph");
+    survivingCommand.reset();
+    pumpMessages(30);
 }
 
 static void testPresetInterpolation()
@@ -208,7 +381,12 @@ int main(int argc, char** argv)
         else
         {
             testParameterDeletion();
+            testQueuedParameterDestruction();
+            testReentrantContainerFeedback();
+            testRouterValuesCannotBeAddedManually();
+            testDashboardMenuLifetime();
             testAudioModuleDestruction();
+            testAudioCommandTeardown();
             testPresetInterpolation();
             std::cout << "Crash lifetime regression tests passed\n";
         }

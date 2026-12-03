@@ -111,13 +111,15 @@ AudioModule::AudioModule(const String& name) :
 AudioModule::~AudioModule()
 {
 	isBeingDestroyed = true;
-	// Detach timeline callbacks while the graph and device manager still exist.
-	// Inspectable's destruction notification runs after these members are gone.
-	audioModuleListeners.call(&AudioModuleListener::audioModuleWillBeDestroyed, this);
 	stopTimer();
-	setPlayerActive(false);
-	am.removeAudioCallback(this);
 	am.removeChangeListener(this);
+	am.removeAudioCallback(this);
+	setPlayerActive(false);
+	// Stop audio before detaching graph clients, but notify while the graph
+	// and device manager still exist so they can release their connections.
+	audioModuleListeners.call(&AudioModuleListener::audioModuleWillBeDestroyed, this);
+	audioModuleListeners.clear();
+	analyzerManager.removeBaseManagerListener(this);
 	graph.clear();
 }
 
