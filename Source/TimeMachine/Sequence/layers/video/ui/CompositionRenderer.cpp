@@ -625,7 +625,8 @@ void CompositionRenderer::updateActiveCues()
 	Array<Cue> cues;
 
 	const auto addCue = [&cues](Sequence* sequence, VideoLayer& layer,
-		VideoLayerClip* clip, VideoPlayerEngine* engine, float layerAlpha, uint64_t outputId)
+		VideoLayerClip* clip, VideoPlayerEngine* engine, float layerAlpha, uint64_t outputId,
+		bool thumbnailOnly = false)
 	{
 		if (clip == nullptr || engine == nullptr) return;
 		const auto filePath = engine->getFilePath();
@@ -637,13 +638,15 @@ void CompositionRenderer::updateActiveCues()
 		cue.clip = clip;
 		cue.engine = engine;
 		cue.filePath = filePath;
-		cue.opacity = clip->getRenderOpacity() * layerAlpha * layer.getClipFadeFactor(clip);
+		cue.opacity = thumbnailOnly ? 0.0f
+			: clip->getRenderOpacity() * layerAlpha * layer.getClipFadeFactor(clip);
 		cue.scaleX = clip->getRenderScaleX();
 		cue.scaleY = clip->getRenderScaleY();
 		cue.xPercent = clip->getRenderXPercent();
 		cue.yPercent = clip->getRenderYPercent();
 		cue.blendMode = (int) clip->getBlendMode();
 		cue.outputId = outputId;
+		cue.thumbnailOnly = thumbnailOnly;
 
 		const double sourceTime = engine->getPosition();
 		// Thumbnail readbacks must not run on the play path (see renderLayers).
@@ -654,10 +657,15 @@ void CompositionRenderer::updateActiveCues()
 			cue.thumbnailTime = sourceTime;
 			cue.thumbnailSpacing = jmax(0.35, clip->clipDuration / 36.0);
 			const WeakReference<VideoLayerClip> clipRef(clip);
-			cue.cacheThumbnail = [clipRef, filePath, sourceTime](const Image& image)
+			VideoLayer* layerPtr = &layer;
+			cue.cacheThumbnail = [clipRef, filePath, sourceTime, layerPtr, thumbnailOnly](const Image& image)
 			{
 				if (auto* liveClip = clipRef.get(); liveClip != nullptr && liveClip->filePath->stringValue() == filePath)
+				{
 					liveClip->cacheThumbnail(sourceTime, image);
+					if (thumbnailOnly)
+						layerPtr->finishProbePoster(liveClip);
+				}
 			};
 		}
 		cues.add(std::move(cue));
@@ -678,6 +686,13 @@ void CompositionRenderer::updateActiveCues()
 				// During an overlap the incoming clip sits above the outgoing clip.
 				addCue(seq, *video, video->overlapClip.get(), video->overlapPlayer.get(), layerAlpha, outputId);
 				addCue(seq, *video, video->currentClip.get(), video->moviePlayer.get(), layerAlpha, outputId);
+				if (video->probeNeedsPoster
+					&& video->pendingProbeClip != nullptr && !video->pendingProbeClip.wasObjectDeleted()
+					&& video->probePlayer != nullptr)
+				{
+					addCue(seq, *video, video->pendingProbeClip.get(), video->probePlayer.get(),
+						layerAlpha, outputId, true);
+				}
 			}
 		}
 	}
@@ -1382,6 +1397,8 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		{
 			continue;
 		}
+
+		if (cue.thumbnailOnly) continue;
 
 		VideoPlayerEngine* engine = cue.engine;
 		if (engine == nullptr || !engine->isGLInit() || !engine->isFileLoaded()) continue;

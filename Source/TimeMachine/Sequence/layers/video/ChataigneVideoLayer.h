@@ -72,6 +72,7 @@ public:
 	// Factory : provides the mpv-backed engine for the base VideoLayer.
 	virtual VideoPlayerEngine* createVideoPlayer() override;
 	VideoLayerClip* createVideoClip() override;
+	void generateClipThumbnails(VideoLayerClip* clip) override;
 
 	virtual SequenceLayerPanel* getPanel() override;
 	virtual SequenceLayerTimeline* getTimelineUI() override;

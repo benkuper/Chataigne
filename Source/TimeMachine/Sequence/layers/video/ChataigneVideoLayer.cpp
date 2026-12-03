@@ -70,6 +70,14 @@ ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params
 		overlapPlayer.reset(createVideoPlayer());
 		overlapPlayer->addListener(this);
 	}
+	if (probePlayer != nullptr)
+	{
+		probePlayer->removeListener(this);
+		// Headless vo=null probe: playback engines use vo=libmpv and never finish
+		// FILE_LOADED without a GL render context, so length stayed at 10s.
+		probePlayer.reset(new MPVPlayer(MPVPlayer::Mode::Probe));
+		probePlayer->addListener(this);
+	}
 
 	uiHeight->setValue(130);
 	alpha = addFloatParameter("Alpha", "Visual opacity of this video layer", 1.0f, 0.0f, 1.0f);
@@ -353,13 +361,18 @@ VideoLayerClip* ChataigneVideoLayer::createVideoClip()
 
 VideoPlayerEngine* ChataigneVideoLayer::createVideoPlayer()
 {
-	auto* player = new MPVPlayer();
+	auto* player = new MPVPlayer(MPVPlayer::Mode::Playback);
 	// NDI route is applied in updateVideoOutput() after the destination exists.
 	// Only push a Sound Card when we have one — setTargetAudioModule(nullptr)
 	// during construction used to switch macOS from CoreAudio to the PCM pipe.
 	if (audioModule != nullptr)
 		player->setTargetAudioModule(audioModule);
 	return player;
+}
+
+void ChataigneVideoLayer::generateClipThumbnails(VideoLayerClip* clip)
+{
+	MPVPlayer::generateClipThumbnailsAsync(clip);
 }
 
 SequenceLayerPanel* ChataigneVideoLayer::getPanel()
