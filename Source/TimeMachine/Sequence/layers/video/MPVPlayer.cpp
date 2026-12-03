@@ -346,9 +346,12 @@ void MPVPlayer::setupMPV()
 		mpv_set_option_string(mpv, "vo", "libmpv");
 		mpv_set_option_string(mpv, "hr-seek", "yes");
 		mpv_set_option_string(mpv, "hr-seek-framedrop", "yes");
-		// Embedded libmpv: never block the GL thread on the display/audio clock.
+		// Timeline drives play/pause/seek; we present into an FBO. Syncing video
+		// to the audio clock (video-sync=audio) made playback hitch for several
+		// seconds whenever CoreAudio was opening / buffering after a Sound Card
+		// route — ao=null looked smooth because that clock is instant.
 		setOption("video-timing-offset", "0");
-		setOption("video-sync", "audio");
+		setOption("video-sync", "desync");
 		setOption("framedrop", "vo");
 		setOption("opengl-swapinterval", "0");
 		// Keep decoding while paused so Play does not wait to refill the queues.
@@ -455,16 +458,9 @@ void MPVPlayer::loadFile()
 	shutdownComplete = false;
 	fileInfo.fileLoaded = false;
 	audioBackendReadyForFile = false;
-#if JUCE_MAC
-	// Close CoreAudio across loadfile so post-load refresh can open it cleanly
-	// (null→coreaudio). Leaving it open is what stayed silent after load.
-	if (usingCoreAudio)
-	{
-		mpv_set_property_string(mpv, "audio-stream-silence", "no");
-		mpv_set_property_string(mpv, "ao", "null");
-		usingCoreAudio = false;
-	}
-#endif
+	// Keep CoreAudio open across loadfile. Cycling null→coreaudio on every clip
+	// entry (e.g. play from 0 into a clip that starts later) hitching video/audio
+	// for a couple of seconds while the device reopened.
 	pipeStagingReset.store(true, std::memory_order_release);
 	NLOG("MPV Player", "loadfile '" << filePath << "' start=" << start);
 	mpv_command_async(mpv, 0, cmd);
@@ -886,21 +882,11 @@ void MPVPlayer::refreshAudioBackend()
 			tearDownAudioGraph();
 		usingAudioPipe = false;
 		pipeStagingReset.store(true, std::memory_order_release);
-		if (!fileInfo.fileLoaded)
-		{
-			if (usingCoreAudio)
-			{
-				mpv_set_property_string(mpv, "audio-stream-silence", "no");
-				mpv_set_property_string(mpv, "ao", "null");
-				usingCoreAudio = false;
-			}
-			return;
-		}
 		if (!usingCoreAudio)
 		{
-			// CoreAudio-only: keep the unit warm across pause. Never enable this
-			// on ao=pcm — silence floods the FIFO, fills staging, and stalls mpv
-			// (stuck seeking / dead NDI).
+			// Open as soon as a Sound Card is selected (even before the first
+			// loadfile) so the first delayed clip entry is not a cold device open.
+			// stream-silence keeps the unit alive across pause / gaps / reload.
 			mpv_set_property_string(mpv, "audio-stream-silence", "yes");
 			const int err = mpv_set_property_string(mpv, "ao", "coreaudio");
 			if (err < 0)
@@ -908,8 +894,14 @@ void MPVPlayer::refreshAudioBackend()
 			else
 				NLOG("MPV Player", "audio backend: CoreAudio + stream-silence (Sound Card, no NDI)");
 			usingCoreAudio = true;
-			applyVolumeToMpv();
 		}
+		else
+		{
+			// Re-assert after loadfile — mpv can drop audible output across replace
+			// while leaving the AO handle open.
+			mpv_set_property_string(mpv, "audio-stream-silence", "yes");
+		}
+		applyVolumeToMpv();
 		return;
 	}
 
