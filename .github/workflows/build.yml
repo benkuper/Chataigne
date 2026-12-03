@@ -707,7 +707,24 @@ jobs:
 
           # Multi-Arch packages must match across architectures. Use one Jammy
           # snapshot for both so independent archive and ports mirrors cannot drift.
-          snapshot=$(date -u -d '6 hours ago' +%Y%m%dT%H0000Z)
+          # Fresh hour stamps can 502 until published; walk back until InRelease is live.
+          snapshot=
+          for hours_ago in $(seq 6 2 168); do
+            candidate=$(date -u -d "$hours_ago hours ago" +%Y%m%dT%H0000Z)
+            url="https://snapshot.ubuntu.com/ubuntu/${candidate}/dists/jammy/InRelease"
+            http_code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 2 --retry-delay 2 --connect-timeout 10 --max-time 30 "$url" || true)
+            if [ "$http_code" = "200" ]; then
+              snapshot=$candidate
+              echo "Using Ubuntu snapshot $snapshot (${hours_ago}h ago)"
+              break
+            fi
+            echo "Snapshot $candidate unavailable (HTTP ${http_code:-curl-error}), trying older..."
+          done
+          if [ -z "$snapshot" ]; then
+            echo "::error::No usable Ubuntu snapshot found in the last 7 days"
+            exit 1
+          fi
+
           sources=$(mktemp --suffix=.list)
           trap 'rm -f "$sources"' EXIT
           for suite in jammy jammy-updates jammy-security; do
@@ -721,7 +738,18 @@ jobs:
             -o Acquire::Retries=5
             -o Acquire::https::Timeout=30
           )
-          sudo apt-get "${apt_options[@]}" --error-on=any update
+          # Snapshot indexes can still flap with transient 502s after probe.
+          for attempt in 1 2 3; do
+            if sudo apt-get "${apt_options[@]}" --error-on=any update; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::apt-get update failed after ${attempt} attempts for snapshot $snapshot"
+              exit 1
+            fi
+            echo "apt-get update failed (attempt $attempt); retrying in 20s..."
+            sleep 20
+          done
           sudo apt-get "${apt_options[@]}" install -y \
             "crossbuild-essential-$target_arch" \
             libasound2-dev:${{ matrix.deb_arch }} \
