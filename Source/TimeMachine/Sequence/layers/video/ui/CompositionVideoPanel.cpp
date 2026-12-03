@@ -94,6 +94,7 @@ void CompositionVideoPanel::visibilityChanged()
 void CompositionVideoPanel::timerCallback()
 {
 	updateGLVisibility();
+	syncSelectedOutputLook();
 	// NDI Output items can appear without a ModuleManager event.
 	if (++rebuildTicks >= 10)
 	{
@@ -185,4 +186,42 @@ void CompositionVideoPanel::applySelectedOutputFilter()
 	const int id = outputChooser.getSelectedId();
 	surface->outputFilter = (id > 0 && id <= chooserRouteIds.size())
 		? chooserRouteIds[id - 1] : 0;
+	syncSelectedOutputLook();
+}
+
+void CompositionVideoPanel::syncSelectedOutputLook()
+{
+	if (surface == nullptr) return;
+
+	VideoMonitorOutModule* monitor = nullptr;
+	const uint64_t route = surface->outputFilter;
+	if (route != 0 && ModuleManager::getInstanceWithoutCreating() != nullptr)
+	{
+		for (auto* module : ModuleManager::getInstance()->items)
+		{
+			if (auto* m = dynamic_cast<VideoMonitorOutModule*>(module))
+			{
+				if (m->routeId == route)
+				{
+					monitor = m;
+					break;
+				}
+			}
+		}
+	}
+
+	if (monitor != nullptr)
+	{
+		monitor->applyOutputLookTo(surface->settings);
+		return;
+	}
+
+	// NDI / None: show the flat composite without monitor-out warp.
+	auto& s = surface->settings;
+	s.cornerCorrection = false;
+	s.meshWarp = false;
+	s.meshPointsValid = false;
+	s.resetCorners();
+	s.featherEnabled = false;
+	s.testCard = false;
 }

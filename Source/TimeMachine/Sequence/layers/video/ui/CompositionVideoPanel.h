@@ -41,6 +41,7 @@ private:
 	void updateGLVisibility();
 	void rebuildOutputChooser();
 	void applySelectedOutputFilter();
+	void syncSelectedOutputLook();
 
 	// Parallel to combo ids (1-based): chooserRouteIds[id - 1].
 	Array<uint64_t> chooserRouteIds;

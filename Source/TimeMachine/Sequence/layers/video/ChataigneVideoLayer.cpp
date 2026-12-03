@@ -25,8 +25,23 @@ namespace
 
 	bool isVideoDestinationContainer(ControllableContainer* cc)
 	{
-		return dynamic_cast<NDIOutput*>(cc) != nullptr
-			|| dynamic_cast<VideoMonitorOutModule*>(cc) != nullptr;
+		if (dynamic_cast<NDIOutput*>(cc) != nullptr) return true;
+		if (dynamic_cast<VideoMonitorOutModule*>(cc) != nullptr) return true;
+		// One (or zero) stream: pick the module itself, like Video monitor out.
+		// Multiple streams: leave the module as a submenu so each NDI Output stays choosable.
+		if (auto* ndi = dynamic_cast<NDIOutModule*>(cc))
+			return ndi->outputs.items.size() <= 1;
+		return false;
+	}
+
+	// Module-level NDI out → first output (same one-click UX as Video monitor out).
+	NDIOutput* resolveNdiOutput(ControllableContainer* cc)
+	{
+		if (auto* output = dynamic_cast<NDIOutput*>(cc))
+			return output;
+		if (auto* module = dynamic_cast<NDIOutModule*>(cc))
+			return module->outputs.items.isEmpty() ? nullptr : module->outputs.items.getFirst();
+		return nullptr;
 	}
 }
 
@@ -58,11 +73,14 @@ ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params
 	alpha = addFloatParameter("Alpha", "Visual opacity of this video layer", 1.0f, 0.0f, 1.0f);
 
 	videoOutput = addTargetParameter("Video Output",
-		"Exclusive destination for this layer: a Video monitor out module or an NDI Output",
+		"Exclusive destination for this layer: a Video monitor out or NDI out module (or a specific NDI Output)",
 		ModuleManager::getInstance());
 	videoOutput->targetType = TargetParameter::CONTAINER;
 	videoOutput->maxDefaultSearchLevel = 4;
 	videoOutput->defaultContainerTypeCheckFunc = &isVideoDestinationContainer;
+	// Prefer the module itself (like Video monitor out). Nested "NDI Output"
+	// items stay available when a module has multiple streams.
+	videoOutput->typesFilter.add("NDI out");
 	videoOutput->typesFilter.add("NDI Output");
 	videoOutput->typesFilter.add("Video monitor out");
 	// Keep the legacy short name so projects that saved an NDI Output restore it.
@@ -239,7 +257,7 @@ void ChataigneVideoLayer::updateVideoOutput()
 
 	if (videoOutput != nullptr)
 	{
-		if (NDIOutput* output = videoOutput->getTargetContainerAs<NDIOutput>())
+		if (NDIOutput* output = resolveNdiOutput(videoOutput->targetContainer))
 		{
 			route = output->routeId;
 			ndiForPlayer = route;

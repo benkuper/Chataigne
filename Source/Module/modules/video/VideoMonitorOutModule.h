@@ -8,16 +8,15 @@
     monitor, duplicating the composition signal (the same picture the Composition
     Video panel shows). Black background by default.
 
-    The whole signal (composition, test card overlay, edge feather) is produced
-    by a CompositionSurface on the shared OpenGL context.
+    The whole signal (composition, test card overlay, edge feather, corner/mesh
+    warp) is produced by a CompositionSurface on the shared OpenGL context.
 
     Options :
     - Monitor : which monitor the window appears on ("None" closes it)
     - Test Card : generative SMPTE-style test card overlaid on the signal
-      (colour bars, grey ramp, resolution label, program logo, live time, red
-      border frame, and a slow white diagonal sweep every 10 seconds)
-    - Edge feather : optional fade of the window edges to black, handy for
-      projector edge-blending
+    - Edge feather : optional fade of the window edges to black
+    - Corner correction : 4-point keystone / output warp
+    - Mesh warp : denser control grid for soft mapping (phase 2)
 
   ==============================================================================
 */
@@ -37,15 +36,27 @@ public:
 	~VideoMonitorOutWindow();
 
 	void resized() override;
+	void paintOverChildren(juce::Graphics& g) override;
+	void mouseDown(const juce::MouseEvent& e) override;
+	void mouseDrag(const juce::MouseEvent& e) override;
+	void mouseUp(const juce::MouseEvent& e) override;
 
-	// Pushes the module's Test Card / Edge Feather parameters into the surface.
+	// Pushes the module's Test Card / Edge Feather / warp parameters into the surface.
 	void updateSettings();
+	void updateEditInteraction();
 
 private:
 	void updateMonitorResolution();
+	int hitTestHandle(juce::Point<float> localPos) const;
+	void applyHandleDrag(int handleIndex, juce::Point<float> localPos);
+	juce::Point<float> handlePositionNorm(int handleIndex) const;
+	juce::Point<float> handleDisplayPos(int handleIndex) const;
+	int handleCount() const;
 
 	VideoMonitorOutModule* module;
 	CompositionRenderer::CompositionSurface* surface = nullptr;
+
+	int dragHandle = -1;
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VideoMonitorOutWindow)
 };
@@ -73,29 +84,57 @@ public:
 	FloatParameter* featherTop = nullptr;
 	FloatParameter* featherBottom = nullptr;
 
+	BoolParameter* cornerCorrection = nullptr;
+	FloatParameter* cornerTLX = nullptr;
+	FloatParameter* cornerTLY = nullptr;
+	FloatParameter* cornerTRX = nullptr;
+	FloatParameter* cornerTRY = nullptr;
+	FloatParameter* cornerBRX = nullptr;
+	FloatParameter* cornerBRY = nullptr;
+	FloatParameter* cornerBLX = nullptr;
+	FloatParameter* cornerBLY = nullptr;
+	BoolParameter* editCorners = nullptr;
+	Trigger* resetCorners = nullptr;
+
+	BoolParameter* meshWarp = nullptr;
+	IntParameter* meshCols = nullptr;
+	IntParameter* meshRows = nullptr;
+	BoolParameter* editMesh = nullptr;
+	Trigger* resetMesh = nullptr;
+
+	// Runtime mesh points (normalized 0..1). Saved via getJSONData/loadJSONData.
+	float meshPoints[CompositionRenderer::SceneSettings::kMaxMeshPoints * 2] {};
+	bool meshPointsValid = false;
+
 	std::unique_ptr<VideoMonitorOutWindow> window;
 
-	// Immediately closes the output window, if any (Monitor reset to None).
 	void closeVideoOutputWindow();
+	void releaseKioskIfOwned();
+	void resetCornerParams();
+	void resetMeshPoints();
+	void ensureMeshInitialized();
+	void syncCornersIntoMeshBoundary();
+
+	// Copy warp / feather / test-card look into a CompositionSurface (monitor window
+	// or Composition Video panel preview of this destination).
+	void applyOutputLookTo(CompositionRenderer::SceneSettings& settings) const;
 
 	String getTypeString() const override { return "Video monitor out"; }
 	static VideoMonitorOutModule* create() { return new VideoMonitorOutModule(); }
 
-	// Module
 	void onContainerParameterChangedInternal(Parameter* p) override;
 	void onControllableFeedbackUpdateInternal(ControllableContainer* cc, Controllable* c) override;
 	void clearItem() override;
 
-private:
-	// (Re)builds the Monitor combo box from the current display setup.
-	void updateMonitorOptions();
+	var getJSONData(bool includeNonOverriden = false) override;
+	void loadJSONDataItemInternal(var data) override;
 
-	// Opens/closes the output window depending on the enabled state and the
-	// selected monitor.
+private:
+	void updateMonitorOptions();
 	void updateWindow();
+	void onWarpParamChanged();
 
 #if JUCE_WINDOWS
-	// Global keyboard hook : fires even when the app has no OS focus.
 	void keyChanged(int keyCode, bool pressed) override;
 #endif
 };
