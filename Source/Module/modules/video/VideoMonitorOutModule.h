@@ -119,6 +119,10 @@ public:
 	// or Composition Video panel preview of this destination).
 	void applyOutputLookTo(CompositionRenderer::SceneSettings& settings) const;
 
+	// Pixel size of the active output (window bounds, else selected/main display).
+	// Used by Composition Video to letterbox the preview to the same aspect.
+	bool getOutputSize(int& width, int& height) const;
+
 	String getTypeString() const override { return "Video monitor out"; }
 	static VideoMonitorOutModule* create() { return new VideoMonitorOutModule(); }
 

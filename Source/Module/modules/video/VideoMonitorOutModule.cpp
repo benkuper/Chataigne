@@ -491,6 +491,42 @@ void VideoMonitorOutModule::syncCornersIntoMeshBoundary()
 	setPt(0, rows, cornerBLX->floatValue() / 100.0f, cornerBLY->floatValue() / 100.0f);
 }
 
+bool VideoMonitorOutModule::getOutputSize(int& width, int& height) const
+{
+	width = 0;
+	height = 0;
+
+	if (window != nullptr && window->isShowing())
+	{
+		width = jmax(1, window->getWidth());
+		height = jmax(1, window->getHeight());
+		return true;
+	}
+
+	const Array<Displays::Display>& displays = Desktop::getInstance().getDisplays().displays;
+	if (displays.isEmpty()) return false;
+
+	int index = -1;
+	if (monitor != nullptr)
+	{
+		const String key = monitor->getValueKey();
+		if (key.isNotEmpty() && key != "none")
+			index = (int) monitor->getValueData();
+	}
+
+	if (! isPositiveAndBelow(index, displays.size()))
+	{
+		index = 0;
+		for (int i = 0; i < displays.size(); ++i)
+			if (displays[i].isMain) { index = i; break; }
+	}
+
+	const Rectangle<int> area = displays[index].totalArea;
+	width = jmax(1, area.getWidth());
+	height = jmax(1, area.getHeight());
+	return true;
+}
+
 void VideoMonitorOutModule::applyOutputLookTo(CompositionRenderer::SceneSettings& s) const
 {
 	if (testCard == nullptr || featherEnabled == nullptr || cornerCorrection == nullptr || meshWarp == nullptr)

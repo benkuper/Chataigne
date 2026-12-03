@@ -9,6 +9,7 @@
 */
 
 #include "OMTOutModule.h"
+#include "TimeMachine/Sequence/layers/video/VideoRouteId.h"
 
 using namespace juce;
 
@@ -31,6 +32,8 @@ OMTOutModule::OMTOutModule() : Module(getTypeString()), Thread("OMT out sender")
 {
 	setupIOConfiguration(false, false);
 	hideScripts();
+
+	routeId = VideoRouteId::allocate();
 
 	testCard = moduleParams.addBoolParameter("Test Card", "Show the generative test card on top of the output", false);
 	streamName = moduleParams.addStringParameter("Stream Name", "OMT stream name", "Chataigne");
@@ -117,11 +120,16 @@ void OMTOutModule::updateOutput()
 				// Composited by the shared GL context, like the monitor output.
 				// It is never added to a desktop, so it stays invisible.
 				surface.reset(new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance()));
+				surface->outputFilter = routeId;
+				surface->lockOutputFilter = true;
 				surface->setInterceptsMouseClicks(false, false);
 				surface->setWantsKeyboardFocus(false);
 			}
 
 			surface->setSize(w, h);
+			// Match CPU read-backs to the send rate (not the GL holder's ~60 Hz).
+			surface->setReadbackIntervalMs(jmax(8, roundToInt(1000.0f / jmax(1.0f, fps->floatValue()))));
+			surface->setUIRepaintEnabled(false);
 			surface->showGL();
 		}
 		else if (surface != nullptr)

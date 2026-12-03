@@ -3,8 +3,8 @@
 
 	VideoRouteId.h
 	Stable runtime IDs for exclusive video destinations (Video monitor out,
-	NDI Output, …). Cue.outputId and CompositionSurface.outputFilter share this
-	allocator so destinations never collide.
+	NDI Output, OMT out, …). Cue.outputId and CompositionSurface.outputFilter
+	share this allocator so destinations never collide.
 
   ==============================================================================
 */

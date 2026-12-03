@@ -5,7 +5,8 @@
     Created: 27 Sep 2026
 
     Operator viewer for exclusive video destinations. The combo picks which
-    Video monitor out / NDI Output route to mirror; it is not itself a destination.
+    Video monitor out / NDI Output / OMT out route to mirror; it is not itself
+    a destination.
 
   ==============================================================================
 */
@@ -13,6 +14,7 @@
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "CompositionVideoPanel.h"
 #include "Module/modules/video/NDIOutModule.h"
+#include "Module/modules/video/OMTOutModule.h"
 #include "Module/modules/video/VideoMonitorOutModule.h"
 
 namespace
@@ -24,6 +26,7 @@ namespace
 		for (auto* module : ModuleManager::getInstance()->items)
 		{
 			if (dynamic_cast<VideoMonitorOutModule*>(module) != nullptr) ++count;
+			else if (dynamic_cast<OMTOutModule*>(module) != nullptr) ++count;
 			else if (auto* ndi = dynamic_cast<NDIOutModule*>(module))
 				count += ndi->outputs.items.size();
 		}
@@ -82,8 +85,7 @@ void CompositionVideoPanel::resized()
 {
 	auto r = getLocalBounds();
 	outputChooser.setBounds(r.removeFromTop(24).reduced(4, 2));
-	if (surface != nullptr)
-		surface->setBounds(r);
+	layoutSurfaceToOutputAspect();
 }
 
 void CompositionVideoPanel::visibilityChanged()
@@ -95,6 +97,7 @@ void CompositionVideoPanel::timerCallback()
 {
 	updateGLVisibility();
 	syncSelectedOutputLook();
+	layoutSurfaceToOutputAspect();
 	// NDI Output items can appear without a ModuleManager event.
 	if (++rebuildTicks >= 10)
 	{
@@ -146,6 +149,12 @@ void CompositionVideoPanel::rebuildOutputChooser()
 				outputChooser.addItem("Monitor: " + monitor->niceName, nextId++);
 				++lastDestinationCount;
 			}
+			else if (auto* omt = dynamic_cast<OMTOutModule*>(module))
+			{
+				chooserRouteIds.add(omt->routeId);
+				outputChooser.addItem("OMT: " + omt->niceName, nextId++);
+				++lastDestinationCount;
+			}
 			else if (auto* ndi = dynamic_cast<NDIOutModule*>(module))
 			{
 				for (auto* output : ndi->outputs.items)
@@ -187,41 +196,160 @@ void CompositionVideoPanel::applySelectedOutputFilter()
 	surface->outputFilter = (id > 0 && id <= chooserRouteIds.size())
 		? chooserRouteIds[id - 1] : 0;
 	syncSelectedOutputLook();
+	layoutSurfaceToOutputAspect();
+}
+
+bool CompositionVideoPanel::resolveSelectedOutputSize(int& width, int& height) const
+{
+	width = 0;
+	height = 0;
+	if (surface == nullptr) return false;
+
+	const uint64_t route = surface->outputFilter;
+	if (route == 0 || ModuleManager::getInstanceWithoutCreating() == nullptr)
+		return false;
+
+	for (auto* module : ModuleManager::getInstance()->items)
+	{
+		if (auto* monitor = dynamic_cast<VideoMonitorOutModule*>(module))
+		{
+			if (monitor->routeId != route) continue;
+			return monitor->getOutputSize(width, height);
+		}
+
+		if (auto* omt = dynamic_cast<OMTOutModule*>(module))
+		{
+			if (omt->routeId != route) continue;
+			if (omt->width == nullptr || omt->height == nullptr) return false;
+			width = jmax(1, omt->width->intValue());
+			height = jmax(1, omt->height->intValue());
+			return true;
+		}
+
+		if (auto* ndi = dynamic_cast<NDIOutModule*>(module))
+		{
+			for (auto* output : ndi->outputs.items)
+			{
+				if (output == nullptr || output->routeId != route) continue;
+				if (output->width == nullptr || output->height == nullptr) return false;
+				width = jmax(1, output->width->intValue());
+				height = jmax(1, output->height->intValue());
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+void CompositionVideoPanel::layoutSurfaceToOutputAspect()
+{
+	if (surface == nullptr) return;
+
+	auto area = getLocalBounds();
+	area.removeFromTop(24);
+	if (area.isEmpty())
+	{
+		surface->setBounds(area);
+		return;
+	}
+
+	int outW = 0, outH = 0;
+	if (! resolveSelectedOutputSize(outW, outH) || outW <= 0 || outH <= 0)
+	{
+		previewOutputWidth = 0;
+		previewOutputHeight = 0;
+		surface->setBounds(area);
+		return;
+	}
+
+	previewOutputWidth = outW;
+	previewOutputHeight = outH;
+
+	const double outAspect = (double) outW / (double) outH;
+	const double areaAspect = (double) area.getWidth() / (double) jmax(1, area.getHeight());
+	Rectangle<int> fitted = area;
+	if (areaAspect > outAspect)
+	{
+		const int w = jmax(1, roundToInt((double) area.getHeight() * outAspect));
+		fitted = area.withSizeKeepingCentre(w, area.getHeight());
+	}
+	else
+	{
+		const int h = jmax(1, roundToInt((double) area.getWidth() / outAspect));
+		fitted = area.withSizeKeepingCentre(area.getWidth(), h);
+	}
+
+	surface->setBounds(fitted);
 }
 
 void CompositionVideoPanel::syncSelectedOutputLook()
 {
 	if (surface == nullptr) return;
 
-	VideoMonitorOutModule* monitor = nullptr;
+	auto& s = surface->settings;
 	const uint64_t route = surface->outputFilter;
+	int outW = 0, outH = 0;
+	const bool haveSize = resolveSelectedOutputSize(outW, outH);
+
 	if (route != 0 && ModuleManager::getInstanceWithoutCreating() != nullptr)
 	{
 		for (auto* module : ModuleManager::getInstance()->items)
 		{
-			if (auto* m = dynamic_cast<VideoMonitorOutModule*>(module))
+			if (auto* monitor = dynamic_cast<VideoMonitorOutModule*>(module))
 			{
-				if (m->routeId == route)
+				if (monitor->routeId == route)
 				{
-					monitor = m;
-					break;
+					monitor->applyOutputLookTo(s);
+					s.testCardMonitorWidth = haveSize ? outW : 0;
+					s.testCardMonitorHeight = haveSize ? outH : 0;
+					s.blackBackground = true;
+					return;
+				}
+			}
+
+			if (auto* omt = dynamic_cast<OMTOutModule*>(module))
+			{
+				if (omt->routeId != route) continue;
+				s.cornerCorrection = false;
+				s.meshWarp = false;
+				s.meshPointsValid = false;
+				s.resetCorners();
+				s.featherEnabled = false;
+				s.testCard = omt->testCard != nullptr && omt->testCard->boolValue();
+				s.testCardMonitorWidth = haveSize ? outW : 0;
+				s.testCardMonitorHeight = haveSize ? outH : 0;
+				s.blackBackground = true;
+				return;
+			}
+
+			if (auto* ndi = dynamic_cast<NDIOutModule*>(module))
+			{
+				for (auto* output : ndi->outputs.items)
+				{
+					if (output == nullptr || output->routeId != route) continue;
+					s.cornerCorrection = false;
+					s.meshWarp = false;
+					s.meshPointsValid = false;
+					s.resetCorners();
+					s.featherEnabled = false;
+					s.testCard = output->testCard != nullptr && output->testCard->boolValue();
+					s.testCardMonitorWidth = haveSize ? outW : 0;
+					s.testCardMonitorHeight = haveSize ? outH : 0;
+					s.blackBackground = true;
+					return;
 				}
 			}
 		}
 	}
 
-	if (monitor != nullptr)
-	{
-		monitor->applyOutputLookTo(surface->settings);
-		return;
-	}
-
-	// NDI / None: show the flat composite without monitor-out warp.
-	auto& s = surface->settings;
+	// None / unknown: flat composite, no overlay.
 	s.cornerCorrection = false;
 	s.meshWarp = false;
 	s.meshPointsValid = false;
 	s.resetCorners();
 	s.featherEnabled = false;
 	s.testCard = false;
+	s.testCardMonitorWidth = 0;
+	s.testCardMonitorHeight = 0;
 }

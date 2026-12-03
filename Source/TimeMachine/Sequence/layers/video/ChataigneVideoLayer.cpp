@@ -10,6 +10,7 @@
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "MPVPlayer.h"
 #include "Module/modules/video/NDIOutModule.h"
+#include "Module/modules/video/OMTOutModule.h"
 #include "Module/modules/video/VideoMonitorOutModule.h"
 
 namespace
@@ -27,6 +28,7 @@ namespace
 	{
 		if (dynamic_cast<NDIOutput*>(cc) != nullptr) return true;
 		if (dynamic_cast<VideoMonitorOutModule*>(cc) != nullptr) return true;
+		if (dynamic_cast<OMTOutModule*>(cc) != nullptr) return true;
 		// One (or zero) stream: pick the module itself, like Video monitor out.
 		// Multiple streams: leave the module as a submenu so each NDI Output stays choosable.
 		if (auto* ndi = dynamic_cast<NDIOutModule*>(cc))
@@ -73,7 +75,7 @@ ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params
 	alpha = addFloatParameter("Alpha", "Visual opacity of this video layer", 1.0f, 0.0f, 1.0f);
 
 	videoOutput = addTargetParameter("Video Output",
-		"Exclusive destination for this layer: a Video monitor out or NDI out module (or a specific NDI Output)",
+		"Exclusive destination for this layer: Video monitor out, NDI out (or a specific NDI Output), or OMT out",
 		ModuleManager::getInstance());
 	videoOutput->targetType = TargetParameter::CONTAINER;
 	videoOutput->maxDefaultSearchLevel = 4;
@@ -83,6 +85,7 @@ ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params
 	videoOutput->typesFilter.add("NDI out");
 	videoOutput->typesFilter.add("NDI Output");
 	videoOutput->typesFilter.add("Video monitor out");
+	videoOutput->typesFilter.add("OMT out");
 	// Keep the legacy short name so projects that saved an NDI Output restore it.
 	videoOutput->setCustomShortName("ndiOutput");
 
@@ -265,6 +268,10 @@ void ChataigneVideoLayer::updateVideoOutput()
 		else if (VideoMonitorOutModule* monitor = videoOutput->getTargetContainerAs<VideoMonitorOutModule>())
 		{
 			route = monitor->routeId;
+		}
+		else if (OMTOutModule* omt = videoOutput->getTargetContainerAs<OMTOutModule>())
+		{
+			route = omt->routeId;
 		}
 	}
 

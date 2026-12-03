@@ -134,10 +134,26 @@ namespace VideoNetworkRuntime
 #else
             const juce::StringArray names { "libomt.so" }, codecs { "libvmx.so" };
 #endif
+            // Debug Silicon builds do not always copy OMT into Frameworks (release CI does).
+            // Also look next to the repo SDK, like NDI.
+            juce::StringArray extraDirs;
+#if JUCE_MAC
+            {
+                using namespace juce;
+                const File exe = File::getSpecialLocation(File::currentExecutableFile);
+                const File appBundle = exe.getParentDirectory().getParentDirectory().getParentDirectory();
+                const File buildsExporter = appBundle.getParentDirectory().getParentDirectory().getParentDirectory();
+                const File repoRoot = buildsExporter.getParentDirectory().getParentDirectory();
+                const File sdkLib = repoRoot.getChildFile("External/omt/lib/osx");
+                if (sdkLib.isDirectory()) extraDirs.add(sdkLib.getFullPathName());
+                const File installedApp = File("/Applications/Chataigne.app/Contents/Frameworks");
+                if (installedApp.isDirectory()) extraDirs.add(installedApp.getFullPathName());
+            }
+#endif
             // A missing codec can otherwise terminate the NativeAOT runtime on first send.
-            if (!codecLoaded) codecLoaded = openLibrary(codec, codecs, { "CHATAIGNE_OMT_RUNTIME_DIR" });
+            if (!codecLoaded) codecLoaded = openLibrary(codec, codecs, { "CHATAIGNE_OMT_RUNTIME_DIR" }, extraDirs);
             if (!codecLoaded) return false;
-            if (!libraryLoaded) libraryLoaded = openLibrary(library, names, { "CHATAIGNE_OMT_RUNTIME_DIR" });
+            if (!libraryLoaded) libraryLoaded = openLibrary(library, names, { "CHATAIGNE_OMT_RUNTIME_DIR" }, extraDirs);
             if (!libraryLoaded) return false;
 #define CHATAIGNE_OMT_LOAD(name) name = reinterpret_cast<decltype(name)>(library.getFunction("omt_" #name)); if (!name) return false;
             CHATAIGNE_OMT_LOAD(send_create)
