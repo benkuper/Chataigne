@@ -58,6 +58,10 @@ public:
 	Mode getMode() const { return playerMode; }
 
 	String filePath;
+	// Media in-point for the next/current loadfile (trimmed snippet start).
+	double pendingLoadStart = 0.0;
+	// Kept alive for the async loadfile options pointer.
+	String pendingLoadStartOpt;
 
 	mpv_handle* mpv = nullptr;
 	mpv_render_context* mpv_gl = nullptr;
@@ -68,7 +72,7 @@ public:
 	void setupMPV();
 
 	// VideoPlayerEngine interface implementation
-	bool load(const String& filePath) override;
+	bool load(const String& filePath, double startTime = 0.0) override;
 	void unload() override;
 	void play() override;
 	void pause() override;
@@ -76,6 +80,7 @@ public:
 	bool isPlaying() const override;
 	bool reachedEOF() const override { return eofReached; }
 	void setPosition(double pos) override;
+	void setPositionForced(double pos) override;
 	double getPosition() const override;
 	double getDuration() const override;
 	bool isSeeking() const override;
@@ -180,6 +185,7 @@ public:
 	// Sound Card only → CoreAudio (reliable on macOS). NDI needs the PCM pipe.
 	void refreshAudioBackend();
 	void audioSetupChanged() override;
+	void audioModuleEnabledChanged(AudioModule* module) override;
 	void audioModuleWillBeDestroyed(AudioModule* module) override;
 
 	//Helpers

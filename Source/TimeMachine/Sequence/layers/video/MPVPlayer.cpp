@@ -434,8 +434,22 @@ void MPVPlayer::loadFile()
 		pausedState.store(true, std::memory_order_relaxed);
 	}
 	eofReached = false;
+	// Prefer opening already at the snippet in-point. Without start=, mpv
+	// decodes frame 0 first and the later absolute seek is visible as a flash.
+	// Keep position cache invalid until playerFileLoaded force-seeks — an
+	// optimistic cache equal to start would skip that seek if start= fails.
+	const double start = jmax(0.0, pendingLoadStart);
+	lastTimePos.store(-1.0, std::memory_order_relaxed);
+	lastSeekTarget.store(-1.0, std::memory_order_relaxed);
+	pendingLoadStartOpt = "start=" + String(start, 6);
 
-	const char* cmd[] = { "loadfile", filePath.toRawUTF8(), NULL };
+	const char* cmd[] = {
+		"loadfile",
+		filePath.toRawUTF8(),
+		"replace",
+		pendingLoadStartOpt.toRawUTF8(),
+		nullptr
+	};
 	shutdownRequested = false;
 	shutdownCommandComplete = false;
 	shutdownComplete = false;
@@ -452,7 +466,7 @@ void MPVPlayer::loadFile()
 	}
 #endif
 	pipeStagingReset.store(true, std::memory_order_release);
-	NLOG("MPV Player", "loadfile '" << filePath << "'");
+	NLOG("MPV Player", "loadfile '" << filePath << "' start=" << start);
 	mpv_command_async(mpv, 0, cmd);
 }
 
@@ -535,26 +549,30 @@ void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
 	mpv_render_context_report_swap(mpv_gl);
 }
 
-bool MPVPlayer::load(const String& path)
+bool MPVPlayer::load(const String& path, double startTime)
 {
 	if (path.isEmpty()) return false;
 	if (mpv == nullptr) return false;
 	pendingSameFileNotify = false;
+	pendingLoadStart = jmax(0.0, startTime);
 
 	// Several clips of a layer can point at the same file (splitting a clip leaves
 	// its source on both halves). Re-issuing loadfile for a path the player already
 	// holds restarts the decoder and flashes black frames while mpv re-opens the
-	// file : keep the running decoder and just tell the layer its clip is ready.
+	// file : keep the running decoder and seek to the new snippet in-point.
 	if (filePath == path && fileInfo.fileLoaded)
 	{
-		NLOG("MPV Player", "load '" << path << "' already loaded, keeping decoder");
+		NLOG("MPV Player", "load '" << path << "' already loaded, keeping decoder (start="
+			<< pendingLoadStart << ")");
 		pendingSameFileNotify = true;
+		setPositionForced(pendingLoadStart);
 		return true;
 	}
 
 	filePath = path;
 
-	NLOG("MPV Player", "load '" << path << "' (gl ready : " << (mpv_gl != nullptr ? "yes" : "no")
+	NLOG("MPV Player", "load '" << path << "' start=" << pendingLoadStart
+		<< " (gl ready : " << (mpv_gl != nullptr ? "yes" : "no")
 		<< ", mode : " << (playerMode == Mode::Probe ? "probe" : "playback") << ")");
 
 	// Probe: load immediately (vo=null). Playback: loadFile() no-ops until setupGL().
@@ -569,6 +587,9 @@ void MPVPlayer::unload()
 	pendingSameFileNotify = false;
 	pendingPlayAfterSeek = false;
 	seekingState.store(false, std::memory_order_relaxed);
+	lastTimePos.store(0.0, std::memory_order_relaxed);
+	lastSeekTarget.store(-1.0, std::memory_order_relaxed);
+	eofReached = false;
 	if (audioProcessor != nullptr) audioProcessor->onAudioFlush(0);
 	if (mpv)
 	{
@@ -623,6 +644,15 @@ bool MPVPlayer::isPlaying() const
 	return !pausedState.load(std::memory_order_relaxed);
 }
 
+void MPVPlayer::setPositionForced(double pos)
+{
+	// Invalidate the skip cache so trimmed snippet in-points always issue a seek,
+	// even when lastTimePos still looks like the previous clip's position.
+	lastSeekTarget.store(-1.0, std::memory_order_relaxed);
+	lastTimePos.store(-1.0, std::memory_order_relaxed);
+	setPosition(pos);
+}
+
 void MPVPlayer::setPosition(double pos)
 {
 	if (mpv == nullptr) return;
@@ -637,6 +667,7 @@ void MPVPlayer::setPosition(double pos)
 	// Never skip after EOF: keep-open parks on the last frame and a loop back to
 	// 0 must hr-seek even when lastTimePos already reads ~0.
 	if (!eofReached
+		&& currentPos >= 0.0
 		&& std::fabs(pos - currentPos) < 0.02
 		&& pausedState.load(std::memory_order_relaxed)
 		&& (lastTarget < 0.0 || std::fabs(pos - lastTarget) < 0.05))
@@ -645,7 +676,7 @@ void MPVPlayer::setPosition(double pos)
 		return;
 	}
 
-	const double seekDelta = std::fabs(pos - currentPos);
+	const double seekDelta = currentPos >= 0.0 ? std::fabs(pos - currentPos) : std::fabs(pos);
 
 	// Only drop the NDI audio source on large jumps. Soft drift resyncs (~300ms)
 	// used to call removeAudioSource every time, which silenced NDI and could
@@ -832,12 +863,17 @@ void MPVPlayer::refreshAudioBackend()
 	if (mpv == nullptr) return;
 
 	const bool needNdiPipe = ndiRouteId.load(std::memory_order_relaxed) != 0;
+	// A disabled Sound Card must behave like "no Sound Card" for local AO —
+	// setPlayerActive(false) only stops the JUCE graph; macOS CoreAudio bypasses it.
+	const bool soundCardLive = targetAudioModule != nullptr
+		&& !targetAudioModule->isBeingDestroyed
+		&& targetAudioModule->enabled->boolValue();
 #if JUCE_MAC
 	// macOS local Sound Card → CoreAudio after the file is loaded. NDI still
 	// needs the PCM pipe. Stay on null until then (opening CoreAudio before
 	// loadfile leaves the AO silent).
-	const bool wantCoreAudio = !needNdiPipe && targetAudioModule != nullptr;
-	const bool wantSilent = !needNdiPipe && targetAudioModule == nullptr;
+	const bool wantCoreAudio = !needNdiPipe && soundCardLive;
+	const bool wantSilent = !needNdiPipe && !soundCardLive;
 #else
 	const bool wantCoreAudio = false;
 	const bool wantSilent = false;
@@ -930,7 +966,7 @@ void MPVPlayer::refreshAudioBackend()
 		applyVolumeToMpv();
 	}
 
-	if (targetAudioModule != nullptr && (fileInfo.fileLoaded || fileInfo.numChannels > 0))
+	if (soundCardLive && (fileInfo.fileLoaded || fileInfo.numChannels > 0))
 		setupAudio();
 	else
 		tearDownAudioGraph();
@@ -939,7 +975,7 @@ void MPVPlayer::refreshAudioBackend()
 void MPVPlayer::setupAudio()
 {
 	AudioModule* am = targetAudioModule;
-	if (am == nullptr || am->isBeingDestroyed || am->currentSampleRate <= 0)
+	if (am == nullptr || am->isBeingDestroyed || !am->enabled->boolValue() || am->currentSampleRate <= 0)
 	{
 		tearDownAudioGraph();
 		return;
@@ -1013,6 +1049,12 @@ void MPVPlayer::audioSetupChanged()
 			mpv_set_property_string(mpv, "audio-samplerate", String(rate).toRawUTF8());
 	}
 	refreshAudioBackend();
+}
+
+void MPVPlayer::audioModuleEnabledChanged(AudioModule* module)
+{
+	if (module == targetAudioModule)
+		refreshAudioBackend();
 }
 
 void MPVPlayer::audioModuleWillBeDestroyed(AudioModule* module)
