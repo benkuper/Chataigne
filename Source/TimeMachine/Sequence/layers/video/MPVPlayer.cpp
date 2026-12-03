@@ -185,22 +185,26 @@ void mpv_wakeup(void* ctx) { ((MPVPlayer*)ctx)->onMPVWakeup(); }
 // ==============================================================================
 
 
-MPVPlayer::MPVPlayer()
+MPVPlayer::MPVPlayer(Mode mode) :
+	playerMode(mode)
 {
-	// 1. Setup Unique Pipe Name
-	Uuid uuid;
+	if (playerMode == Mode::Playback)
+	{
+		// 1. Setup Unique Pipe Name
+		Uuid uuid;
 #if JUCE_WINDOWS
-	uniquePipePath = "\\\\.\\pipe\\mpv_audio_" + uuid.toString();
+		uniquePipePath = "\\\\.\\pipe\\mpv_audio_" + uuid.toString();
 #else
-	uniquePipePath = File::getSpecialLocation(File::tempDirectory)
-		.getChildFile("chataigne_mpv_audio_" + uuid.toString()).getFullPathName();
+		uniquePipePath = File::getSpecialLocation(File::tempDirectory)
+			.getChildFile("chataigne_mpv_audio_" + uuid.toString()).getFullPathName();
 #endif
 
-	// 2. Start the pipe drain before MPV can open ao=pcm. Even on the macOS
-	// CoreAudio path the thread must be alive: enabling NDI switches to PCM at
-	// runtime, and opening ao=pcm with no FIFO reader blocks the UI thread.
-	pipeThread.reset(new AudioPipeThread(this, uniquePipePath));
-	pipeThread->startThread();
+		// 2. Start the pipe drain before MPV can open ao=pcm. Even on the macOS
+		// CoreAudio path the thread must be alive: enabling NDI switches to PCM at
+		// runtime, and opening ao=pcm with no FIFO reader blocks the UI thread.
+		pipeThread.reset(new AudioPipeThread(this, uniquePipePath));
+		pipeThread->startThread();
+	}
 
 	setupMPV();
 
@@ -321,82 +325,74 @@ void MPVPlayer::setupMPV()
 	// This is a GUI application. Verbose terminal logging adds work for every
 	// active decoder and has nowhere useful to go.
 	setOption("terminal", "no");
-	mpv_set_option_string(mpv, "vo", "libmpv");
-	// Embedded render API: force-window=yes opens a VO before mpv_gl exists and
-	// fatals with "No render context set" (crash / crash-handler recursion).
 	mpv_set_option_string(mpv, "force-window", "no");
-	mpv_set_option_string(mpv, "hr-seek", "yes");
-	mpv_set_option_string(mpv, "hr-seek-framedrop", "yes");
 	mpv_set_option_string(mpv, "keep-open", "yes");
 	mpv_set_option_string(mpv, "keep-open-pause", "yes");
-	// Photos otherwise end after ~1s (mpv default) and trip EOF/resync. Timeline
-	// length for stills is owned by the clip, not the decoder.
 	setOption("image-display-duration", "inf");
-	// Embedded libmpv: never block the GL thread on the display/audio clock.
-	setOption("video-timing-offset", "0");
-	setOption("video-sync", "audio");
-	setOption("framedrop", "vo");
-	setOption("opengl-swapinterval", "0");
-	// Keep decoding while paused so Play does not wait to refill the queues.
-	setOption("vd-queue-enable", "yes");
-	setOption("ad-queue-enable", "yes");
-	setOption("vd-queue-max-bytes", "50MiB");
-	setOption("ad-queue-max-bytes", "4MiB");
 
-	// Leave the alpha channel untouched so layers clipped in the compositor keep
-	// their transparency. The default blends the frame over a checkerboard
-	// pattern ("tiles"), which paints squares over every transparent area.
-	if (mpv_set_option_string(mpv, "background", "none") < 0)
-		setOption("background", "0/0/0/0"); // mpv before 0.38 uses a color value.
+	if (playerMode == Mode::Probe)
+	{
+		// Headless metadata probe: vo=libmpv without a render context never
+		// finishes FILE_LOADED, so clip length stayed at the 10s default.
+		setOption("vo", "null");
+		setOption("ao", "null");
+		setOption("hwdec", "no");
+		setOption("sid", "no");
+		usingCoreAudio = false;
+		usingAudioPipe = false;
+	}
+	else
+	{
+		mpv_set_option_string(mpv, "vo", "libmpv");
+		mpv_set_option_string(mpv, "hr-seek", "yes");
+		mpv_set_option_string(mpv, "hr-seek-framedrop", "yes");
+		// Embedded libmpv: never block the GL thread on the display/audio clock.
+		setOption("video-timing-offset", "0");
+		setOption("video-sync", "audio");
+		setOption("framedrop", "vo");
+		setOption("opengl-swapinterval", "0");
+		// Keep decoding while paused so Play does not wait to refill the queues.
+		setOption("vd-queue-enable", "yes");
+		setOption("ad-queue-enable", "yes");
+		setOption("vd-queue-max-bytes", "50MiB");
+		setOption("ad-queue-max-bytes", "4MiB");
 
-	// "auto" is good, but sometimes picks copy-back methods.
-	// "nvdec" (Nvidia) or "vaapi" (Intel/Linux) are strictly keep-in-VRAM.
-	// "auto-safe" defaults to the best available hardware method.
-	mpv_set_option_string(mpv, "hwdec", "auto-safe");
+		// Leave the alpha channel untouched so layers clipped in the compositor keep
+		// their transparency. The default blends the frame over a checkerboard
+		// pattern ("tiles"), which paints squares over every transparent area.
+		if (mpv_set_option_string(mpv, "background", "none") < 0)
+			setOption("background", "0/0/0/0"); // mpv before 0.38 uses a color value.
 
-	// 2. GPU CONTEXT
-	// Explicitly tell MPV we are in an OpenGL environment so it attempts
-	// to map the HW surface directly to a GL Texture.
-	mpv_set_option_string(mpv, "gpu-api", "opengl");
+		mpv_set_option_string(mpv, "hwdec", "auto-safe");
+		mpv_set_option_string(mpv, "gpu-api", "opengl");
 
-	// Do not force every decoder to reserve a large direct-rendering surface pool.
-	// Multiple simultaneous 4K videos otherwise consume several GB of GPU memory.
-	setOption("vd-lavc-dr", "no");
-	// 1 was too low: hwdec underran after the first few frames (same freeze pattern).
-	setOption("hwdec-extra-frames", "8");
-	setOption("vd-lavc-threads", "4");
+		setOption("vd-lavc-dr", "no");
+		setOption("hwdec-extra-frames", "8");
+		setOption("vd-lavc-threads", "4");
 
-	// Bound the per-player demux cache while retaining useful network history.
-	setOption("demuxer-max-bytes", "32MiB");
-	setOption("demuxer-max-back-bytes", "8MiB");
-	setOption("cache-secs", "10");
+		setOption("demuxer-max-bytes", "32MiB");
+		setOption("demuxer-max-back-bytes", "8MiB");
+		setOption("cache-secs", "10");
 
-	// --- AUDIO ROUTING CONFIGURATION ---
-	// Prefer the Sound Card device rate when known. setupMPV often runs before the
-	// layer assigns a module; setTargetAudioModule refreshes this afterwards.
-	AudioModule* am = targetAudioModule;
-	double sampleRate = am != nullptr && am->currentSampleRate > 0 ? (double)am->currentSampleRate : 48000.0;
-
-	pcmSampleRate.store((int)sampleRate, std::memory_order_relaxed);
+		AudioModule* am = targetAudioModule;
+		double sampleRate = am != nullptr && am->currentSampleRate > 0 ? (double)am->currentSampleRate : 48000.0;
+		pcmSampleRate.store((int)sampleRate, std::memory_order_relaxed);
 
 #if JUCE_MAC
-	// Start silent. Opening CoreAudio here then loadfile leaves the AO dead until
-	// a None→Sound Card toggle. refreshAudioBackend opens CoreAudio after the
-	// file is actually loaded (same transition the working toggle did).
-	setOption("ao", "null");
-	usingCoreAudio = false;
-	usingAudioPipe = false;
+		setOption("ao", "null");
+		usingCoreAudio = false;
+		usingAudioPipe = false;
 #else
-	// Windows / others: PCM pipe for Sound Card graph + NDI.
-	setOption("audio-samplerate", String((int)sampleRate).toRawUTF8());
-	setOption("audio-format", "float");
-	setOption("audio-channels", "stereo");
-	usingAudioPipe = true;
-	usingCoreAudio = false;
-	setOption("ao", "pcm");
-	setOption("ao-pcm-waveheader", "no");
-	setOption("ao-pcm-file", uniquePipePath.toRawUTF8());
+		setOption("audio-samplerate", String((int)sampleRate).toRawUTF8());
+		setOption("audio-format", "float");
+		setOption("audio-channels", "stereo");
+		usingAudioPipe = true;
+		usingCoreAudio = false;
+		setOption("ao", "pcm");
+		setOption("ao-pcm-waveheader", "no");
+		setOption("ao-pcm-file", uniquePipePath.toRawUTF8());
 #endif
+	}
 
 	int result = mpv_initialize(mpv);
 
@@ -416,9 +412,14 @@ void MPVPlayer::setupMPV()
 
 void MPVPlayer::loadFile()
 {
-	if (mpv_gl == nullptr)
+	if (mpv == nullptr || filePath.isEmpty()) return;
+
+	// Playback uses vo=libmpv and must not loadfile until the render context
+	// exists — otherwise FILE_LOADED/frames never reach the compositor (blank
+	// Composition Video). Probe mode uses vo=null and can load headlessly.
+	if (playerMode == Mode::Playback && mpv_gl == nullptr)
 	{
-		NLOGWARNING("MPV Player", "Not loading now, needs GL to be initialized");
+		NLOG("MPV Player", "Deferring loadfile until GL is ready : '" << filePath << "'");
 		return;
 	}
 
@@ -430,7 +431,9 @@ void MPVPlayer::loadFile()
 	{
 		int paused = 1;
 		mpv_set_property_async(mpv, 0, "pause", MPV_FORMAT_FLAG, &paused);
+		pausedState.store(true, std::memory_order_relaxed);
 	}
+	eofReached = false;
 
 	const char* cmd[] = { "loadfile", filePath.toRawUTF8(), NULL };
 	shutdownRequested = false;
@@ -479,7 +482,9 @@ void MPVPlayer::setupGL()
 		mpv_render_context_set_parameter(mpv_gl, advancedParam);
 	}
 
-	loadFile();
+	// Playback engines defer loadfile until this point (render context ready).
+	if (!fileInfo.fileLoaded && filePath.isNotEmpty())
+		loadFile();
 }
 
 void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
@@ -549,14 +554,11 @@ bool MPVPlayer::load(const String& path)
 
 	filePath = path;
 
-	NLOG("MPV Player", "load '" << path << "' (gl ready : " << (mpv_gl != nullptr ? "yes" : "no") << ")");
+	NLOG("MPV Player", "load '" << path << "' (gl ready : " << (mpv_gl != nullptr ? "yes" : "no")
+		<< ", mode : " << (playerMode == Mode::Probe ? "probe" : "playback") << ")");
 
-	// The GL context may not exist yet : the holder calls setupGL() as soon as
-	// this player takes part in a cue, and setupGL() calls loadFile(). Accepting
-	// the path here is what lets the layer complete its (asynchronous) load
-	// bookkeeping - returning false would leave the clip without duration.
-	if (mpv_gl != nullptr)
-		loadFile();
+	// Probe: load immediately (vo=null). Playback: loadFile() no-ops until setupGL().
+	loadFile();
 
 	return true;
 }
@@ -656,6 +658,9 @@ void MPVPlayer::setPosition(double pos)
 
 	lastSeekWallMs.store(Time::getMillisecondCounter(), std::memory_order_relaxed);
 	// Do not force seekingState=true here — trust mpv's "seeking" property.
+	// Leaving eofReached set would skip the next near-identical seek-to-0 check
+	// incorrectly; clear it as soon as we commit to leaving the last frame.
+	eofReached = false;
 
 	// Cache the target immediately so getPosition() never blocks behind the
 	// (asynchronous) seek we are about to enqueue.
@@ -1156,14 +1161,19 @@ void MPVPlayer::pullEvents()
 			{
 				NLOG("MPV Player", "file info : duration=" << fileInfo.duration
 							<< " " << fileInfo.width << "x" << fileInfo.height
-							<< " channels=" << fileInfo.numChannels);
+							<< " channels=" << fileInfo.numChannels
+							<< (playerMode == Mode::Probe ? " (probe)" : ""));
 				fileInfo.fileLoaded = true;
 				// Open CoreAudio once per load (null→coreaudio). Guard against
 				// ao changes re-firing FILE_LOADED and looping forever.
-				if (!audioBackendReadyForFile)
+				if (playerMode == Mode::Playback && !audioBackendReadyForFile)
 				{
 					audioBackendReadyForFile = true;
 					refreshAudioBackend();
+				}
+				else if (playerMode == Mode::Probe)
+				{
+					audioBackendReadyForFile = true;
 				}
 				notifyFileLoaded();
 			}
@@ -1595,6 +1605,240 @@ void MPVPlayer::AudioPipeThread::run()
 }
 
 
+
+// ==============================================================================
+// Offline timeline filmstrip (headless mpv + screenshot-raw)
+// ==============================================================================
+
+namespace
+{
+	std::atomic<int> runningThumbnailJobs { 0 };
+
+	class MPVThumbnailJob : public Thread
+	{
+	public:
+		MPVThumbnailJob(WeakReference<VideoLayerClip> clipToFill, String mediaPath,
+			double mediaDuration, double startOffset, double coreSeconds) :
+			Thread("MPV thumbnail strip"),
+			clip(std::move(clipToFill)),
+			path(std::move(mediaPath)),
+			duration(mediaDuration),
+			offset(startOffset),
+			coreLength(coreSeconds)
+		{
+		}
+
+		void run() override
+		{
+			struct Guard
+			{
+				MPVThumbnailJob* job;
+				~Guard()
+				{
+					runningThumbnailJobs.fetch_sub(1, std::memory_order_relaxed);
+					auto* j = job;
+					MessageManager::callAsync([j] { delete j; });
+				}
+			} guard { this };
+
+			if (path.isEmpty() || duration <= 0.05 || threadShouldExit()) return;
+
+			mpv_handle* mpv = mpv_create();
+			if (mpv == nullptr) return;
+
+			auto setOpt = [mpv](const char* name, const char* value)
+			{
+				mpv_set_option_string(mpv, name, value);
+			};
+
+			setOpt("terminal", "no");
+			setOpt("force-window", "no");
+			setOpt("vo", "null");
+			setOpt("ao", "null");
+			setOpt("hwdec", "no");
+			setOpt("pause", "yes");
+			setOpt("keep-open", "yes");
+			setOpt("hr-seek", "yes");
+			setOpt("sid", "no");
+
+			if (mpv_initialize(mpv) < 0)
+			{
+				mpv_terminate_destroy(mpv);
+				return;
+			}
+
+			const char* loadCmd[] = { "loadfile", path.toRawUTF8(), nullptr };
+			mpv_command(mpv, loadCmd);
+
+			const auto deadline = Time::getMillisecondCounter() + 8000;
+			bool loaded = false;
+			while (Time::getMillisecondCounter() < deadline && !threadShouldExit())
+			{
+				mpv_event* e = mpv_wait_event(mpv, 0.05);
+				if (e->event_id == MPV_EVENT_FILE_LOADED) { loaded = true; break; }
+				if (e->event_id == MPV_EVENT_END_FILE)
+				{
+					auto* end = static_cast<mpv_event_end_file*>(e->data);
+					if (end != nullptr && end->reason == MPV_END_FILE_REASON_ERROR) break;
+				}
+			}
+			if (!loaded || threadShouldExit())
+			{
+				mpv_terminate_destroy(mpv);
+				return;
+			}
+
+			const double span = juce::jmax(0.1, juce::jmin(duration - offset, coreLength > 0.1 ? coreLength : duration));
+			const int count = juce::jlimit(1, 16, juce::roundToInt(span / 0.75) + 1);
+
+			for (int i = 0; i < count && !threadShouldExit(); ++i)
+			{
+				const double t = offset + span * ((count == 1) ? 0.0 : (double) i / (double) (count - 1));
+				const double clamped = juce::jlimit(0.0, juce::jmax(0.0, duration - 0.05), t);
+
+				if (!seekAndWait(mpv, clamped)) continue;
+
+				Image frame = grabFrame(mpv);
+				if (!frame.isValid()) continue;
+
+				WeakReference<VideoLayerClip> clipRef = clip;
+				const double sourceTime = clamped;
+				MessageManager::callAsync([clipRef, sourceTime, frame]
+				{
+					if (auto* live = clipRef.get())
+						live->cacheThumbnail(sourceTime, frame);
+				});
+			}
+
+			mpv_terminate_destroy(mpv);
+		}
+
+	private:
+		static bool seekAndWait(mpv_handle* mpv, double timePos)
+		{
+			mpv_observe_property(mpv, 0, "seeking", MPV_FORMAT_FLAG);
+			mpv_set_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &timePos);
+
+			const auto deadline = Time::getMillisecondCounter() + 2500;
+			bool sawSeekTrue = false;
+			while (Time::getMillisecondCounter() < deadline)
+			{
+				mpv_event* e = mpv_wait_event(mpv, 0.05);
+				if (e->event_id == MPV_EVENT_PROPERTY_CHANGE)
+				{
+					auto* prop = static_cast<mpv_event_property*>(e->data);
+					if (prop != nullptr && prop->name != nullptr && String(prop->name) == "seeking"
+						&& prop->format == MPV_FORMAT_FLAG && prop->data != nullptr)
+					{
+						const int seeking = *static_cast<int*>(prop->data);
+						if (seeking != 0) sawSeekTrue = true;
+						else if (sawSeekTrue)
+						{
+							Thread::sleep(40);
+							return true;
+						}
+					}
+				}
+				else if (e->event_id == MPV_EVENT_NONE)
+				{
+					int seeking = 1;
+					if (mpv_get_property(mpv, "seeking", MPV_FORMAT_FLAG, &seeking) >= 0 && seeking == 0)
+					{
+						Thread::sleep(40);
+						return true;
+					}
+				}
+			}
+
+			// Timeout: still try a grab; some files never flip seeking.
+			Thread::sleep(40);
+			return true;
+		}
+
+		static Image grabFrame(mpv_handle* mpv)
+		{
+			const char* cmd[] = { "screenshot-raw", "video", nullptr };
+			mpv_node result {};
+			if (mpv_command_ret(mpv, cmd, &result) < 0)
+				return {};
+
+			Image image;
+			if (result.format == MPV_FORMAT_NODE_MAP && result.u.list != nullptr)
+			{
+				int w = 0, h = 0, stride = 0;
+				String format;
+				const uint8* data = nullptr;
+				size_t dataBytes = 0;
+
+				auto* list = result.u.list;
+				for (int i = 0; i < list->num; ++i)
+				{
+					const String key = list->keys[i] != nullptr ? String(list->keys[i]) : String();
+					mpv_node& value = list->values[i];
+					if (key == "w" && value.format == MPV_FORMAT_INT64) w = (int) value.u.int64;
+					else if (key == "h" && value.format == MPV_FORMAT_INT64) h = (int) value.u.int64;
+					else if (key == "stride" && value.format == MPV_FORMAT_INT64) stride = (int) value.u.int64;
+					else if (key == "format" && value.format == MPV_FORMAT_STRING) format = value.u.string;
+					else if (key == "data" && value.format == MPV_FORMAT_BYTE_ARRAY && value.u.ba != nullptr)
+					{
+						data = static_cast<const uint8*>(value.u.ba->data);
+						dataBytes = value.u.ba->size;
+					}
+				}
+
+				if (w > 0 && h > 0 && stride > 0 && data != nullptr && dataBytes >= (size_t) stride * (size_t) h)
+				{
+					image = Image(Image::ARGB, w, h, true);
+					Image::BitmapData bd(image, Image::BitmapData::writeOnly);
+					const bool bgra = format.containsIgnoreCase("bgra") || format.containsIgnoreCase("bgr0");
+					for (int y = 0; y < h; ++y)
+					{
+						const uint8* src = data + (size_t) y * (size_t) stride;
+						auto* dst = reinterpret_cast<PixelARGB*>(bd.getLinePointer(y));
+						for (int x = 0; x < w; ++x)
+						{
+							const uint8 b = bgra ? src[x * 4 + 0] : src[x * 4 + 2];
+							const uint8 g = src[x * 4 + 1];
+							const uint8 r = bgra ? src[x * 4 + 2] : src[x * 4 + 0];
+							dst[x] = PixelARGB(0xff, r, g, b);
+						}
+					}
+				}
+			}
+
+			mpv_free_node_contents(&result);
+			return image;
+		}
+
+		WeakReference<VideoLayerClip> clip;
+		String path;
+		double duration = 0;
+		double offset = 0;
+		double coreLength = 0;
+	};
+}
+
+void MPVPlayer::generateClipThumbnailsAsync(VideoLayerClip* clip)
+{
+	if (clip == nullptr || clip->isStillImage()) return;
+	const String path = clip->filePath != nullptr ? clip->filePath->getAbsolutePath() : String();
+	if (path.isEmpty() || !File(path).existsAsFile()) return;
+	if (clip->clipDuration <= 0.05) return;
+
+	// Cap concurrent strip jobs so multi-drop does not spawn a decoder storm.
+	int expected = runningThumbnailJobs.load(std::memory_order_relaxed);
+	for (;;)
+	{
+		if (expected >= 2) return;
+		if (runningThumbnailJobs.compare_exchange_weak(expected, expected + 1, std::memory_order_relaxed))
+			break;
+	}
+
+	auto* job = new MPVThumbnailJob(clip, path, clip->clipDuration,
+		clip->clipStartOffset != nullptr ? clip->clipStartOffset->doubleValue() : 0.0,
+		clip->coreLength != nullptr ? clip->coreLength->doubleValue() : clip->clipDuration);
+	job->startThread(Thread::Priority::background);
+}
 
 // MPV Timers
 

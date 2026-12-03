@@ -25,6 +25,7 @@
 #include <cstdint>
 
 class MPVPlayer;
+class VideoLayerClip;
 
 class MPVTimers :
 	public Timer
@@ -47,8 +48,14 @@ class MPVPlayer :
 	public AudioModule::AudioModuleListener
 {
 public:
-	MPVPlayer();
+	// Playback: libmpv VO + audio for the timeline. Probe: headless vo=null used
+	// only to read duration/metadata without a render context.
+	enum class Mode { Playback, Probe };
+
+	explicit MPVPlayer(Mode mode = Mode::Playback);
 	~MPVPlayer();
+
+	Mode getMode() const { return playerMode; }
 
 	String filePath;
 
@@ -67,6 +74,7 @@ public:
 	void pause() override;
 	void stop() override;
 	bool isPlaying() const override;
+	bool reachedEOF() const override { return eofReached; }
 	void setPosition(double pos) override;
 	double getPosition() const override;
 	double getDuration() const override;
@@ -99,6 +107,9 @@ public:
 	static void destroyAfterShutdown(std::unique_ptr<MPVPlayer> player);
 	static void drainDeferredPlayers();
 	static bool hasDeferredPlayers();
+
+	// Offline filmstrip for the timeline clip bar (message-thread safe callbacks).
+	static void generateClipThumbnailsAsync(VideoLayerClip* clip);
 
 	// MPV Stuff
 	void onMPVUpdate();
@@ -187,6 +198,7 @@ public:
 	};
 	FileInfo fileInfo;
 	int pendingFileInfoMask = 0;
+	Mode playerMode = Mode::Playback;
 	// Set by load() when it was asked for the file the player already holds (two
 	// clips of a layer can share a source, e.g. after a clip was split) : the layer
 	// is notified of the load from pullEvents() instead of by an mpv event.

@@ -45,6 +45,8 @@ namespace CompositionRenderer
 		double thumbnailTime = -1.0;
 		double thumbnailSpacing = 0.35;
 		std::function<void(const juce::Image&)> cacheThumbnail;
+		// Probe / poster cues: decode + thumbnail only, never composite to outputs.
+		bool thumbnailOnly = false;
 	};
 
 	struct SceneSettings
