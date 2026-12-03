@@ -11,12 +11,26 @@
 #include "Module/ModuleIncludes.h"
 #include "VideoMonitorOutModule.h"
 #include "TimeMachine/Sequence/layers/video/VideoRouteId.h"
+#include <cstring>
 
 #if JUCE_WINDOWS
 #include <windows.h>
 #endif
 
 using namespace juce;
+
+namespace
+{
+	constexpr float kHandleHitRadius = 28.0f;
+	// Large enough to clear the macOS menu bar zone and window-edge clipping so
+	// top-left / top-right mesh corners stay clickable.
+	constexpr float kHandleEdgeInset = 40.0f;
+
+	FloatParameter* addCornerParam(ControllableContainer& parent, const String& name, float defaultValue)
+	{
+		return parent.addFloatParameter(name, name + " corner position in % of the output window", defaultValue, -50.0f, 150.0f);
+	}
+}
 
 // =============================================================================
 // VideoMonitorOutWindow
@@ -41,6 +55,7 @@ VideoMonitorOutWindow::VideoMonitorOutWindow(VideoMonitorOutModule* _module) :
 	}
 
 	updateSettings();
+	updateEditInteraction();
 
 	// The context renders continuously (: showGL arms the shared context and
 	// requests a repaint rate) as soon as this window is on screen.
@@ -62,20 +77,23 @@ VideoMonitorOutWindow::~VideoMonitorOutWindow()
 void VideoMonitorOutWindow::updateSettings()
 {
 	if (surface == nullptr || module == nullptr) return;
-	if (module->testCard == nullptr || module->featherEnabled == nullptr || module->featherAmount == nullptr
-		|| module->featherLeft == nullptr || module->featherRight == nullptr
-		|| module->featherTop == nullptr || module->featherBottom == nullptr) return;
+	if (module->testCard == nullptr || module->cornerCorrection == nullptr) return;
 
-	CompositionRenderer::SceneSettings& s = surface->settings;
-	s.testCard = module->testCard->boolValue();
-	s.featherEnabled = module->featherEnabled->boolValue();
-	s.featherAmount = module->featherAmount->floatValue();
-	s.featherLeft = module->featherLeft->floatValue();
-	s.featherRight = module->featherRight->floatValue();
-	s.featherTop = module->featherTop->floatValue();
-	s.featherBottom = module->featherBottom->floatValue();
-
+	module->applyOutputLookTo(surface->settings);
 	updateMonitorResolution();
+	updateEditInteraction();
+	repaint();
+}
+
+void VideoMonitorOutWindow::updateEditInteraction()
+{
+	const bool editing = module != nullptr
+		&& ((module->editCorners != nullptr && module->editCorners->boolValue())
+			|| (module->editMesh != nullptr && module->editMesh->boolValue()));
+	setInterceptsMouseClicks(editing, false);
+	if (surface != nullptr)
+		surface->setInterceptsMouseClicks(false, false);
+	repaint();
 }
 
 void VideoMonitorOutWindow::updateMonitorResolution()
@@ -107,6 +125,169 @@ void VideoMonitorOutWindow::resized()
 		surface->setBounds(getLocalBounds());
 }
 
+int VideoMonitorOutWindow::handleCount() const
+{
+	if (module == nullptr) return 0;
+	if (module->editMesh != nullptr && module->editMesh->boolValue() && module->meshWarp != nullptr && module->meshWarp->boolValue())
+	{
+		const int cols = module->meshCols != nullptr ? module->meshCols->intValue() : 4;
+		const int rows = module->meshRows != nullptr ? module->meshRows->intValue() : 4;
+		return (cols + 1) * (rows + 1);
+	}
+	if (module->editCorners != nullptr && module->editCorners->boolValue()
+		&& module->cornerCorrection != nullptr && module->cornerCorrection->boolValue())
+		return 4;
+	return 0;
+}
+
+Point<float> VideoMonitorOutWindow::handlePositionNorm(int handleIndex) const
+{
+	if (module == nullptr || handleIndex < 0) return {};
+
+	if (module->editMesh != nullptr && module->editMesh->boolValue() && module->meshWarp != nullptr && module->meshWarp->boolValue())
+	{
+		module->ensureMeshInitialized();
+		const int idx = handleIndex * 2;
+		return { module->meshPoints[idx], module->meshPoints[idx + 1] };
+	}
+
+	switch (handleIndex)
+	{
+		case 0: return { module->cornerTLX->floatValue() / 100.0f, module->cornerTLY->floatValue() / 100.0f };
+		case 1: return { module->cornerTRX->floatValue() / 100.0f, module->cornerTRY->floatValue() / 100.0f };
+		case 2: return { module->cornerBRX->floatValue() / 100.0f, module->cornerBRY->floatValue() / 100.0f };
+		case 3: return { module->cornerBLX->floatValue() / 100.0f, module->cornerBLY->floatValue() / 100.0f };
+		default: break;
+	}
+	return {};
+}
+
+Point<float> VideoMonitorOutWindow::handleDisplayPos(int handleIndex) const
+{
+	// Pull edge handles inward so they stay visible/clickable inside the window
+	// (menu bar / clipping otherwise eat the top mesh corners especially).
+	const Point<float> n = handlePositionNorm(handleIndex);
+	const float w = (float) getWidth();
+	const float h = (float) getHeight();
+	const float insetX = jmin(kHandleEdgeInset, w * 0.5f);
+	const float insetY = jmin(kHandleEdgeInset, h * 0.5f);
+	return {
+		jlimit(insetX, jmax(insetX, w - insetX), n.x * w),
+		jlimit(insetY, jmax(insetY, h - insetY), n.y * h)
+	};
+}
+
+int VideoMonitorOutWindow::hitTestHandle(Point<float> localPos) const
+{
+	const int count = handleCount();
+	if (count <= 0 || getWidth() <= 0 || getHeight() <= 0) return -1;
+
+	int best = -1;
+	float bestDist = kHandleHitRadius;
+	for (int i = 0; i < count; ++i)
+	{
+		const float d = handleDisplayPos(i).getDistanceFrom(localPos);
+		if (d <= bestDist)
+		{
+			bestDist = d;
+			best = i;
+		}
+	}
+	return best;
+}
+
+void VideoMonitorOutWindow::applyHandleDrag(int handleIndex, Point<float> localPos)
+{
+	if (module == nullptr || handleIndex < 0 || getWidth() <= 0 || getHeight() <= 0) return;
+
+	const float nx = jlimit(-0.5f, 1.5f, localPos.x / (float) getWidth());
+	const float ny = jlimit(-0.5f, 1.5f, localPos.y / (float) getHeight());
+
+	if (module->editMesh != nullptr && module->editMesh->boolValue() && module->meshWarp != nullptr && module->meshWarp->boolValue())
+	{
+		module->ensureMeshInitialized();
+		const int idx = handleIndex * 2;
+		module->meshPoints[idx] = nx;
+		module->meshPoints[idx + 1] = ny;
+		module->meshPointsValid = true;
+
+		// Keep the four corner parameters in sync when a corner mesh point moves.
+		const int cols = module->meshCols->intValue();
+		const int rows = module->meshRows->intValue();
+		const int x = handleIndex % (cols + 1);
+		const int y = handleIndex / (cols + 1);
+		if (x == 0 && y == 0) { module->cornerTLX->setValue(nx * 100.0f); module->cornerTLY->setValue(ny * 100.0f); }
+		else if (x == cols && y == 0) { module->cornerTRX->setValue(nx * 100.0f); module->cornerTRY->setValue(ny * 100.0f); }
+		else if (x == cols && y == rows) { module->cornerBRX->setValue(nx * 100.0f); module->cornerBRY->setValue(ny * 100.0f); }
+		else if (x == 0 && y == rows) { module->cornerBLX->setValue(nx * 100.0f); module->cornerBLY->setValue(ny * 100.0f); }
+
+		updateSettings();
+		return;
+	}
+
+	switch (handleIndex)
+	{
+		case 0: module->cornerTLX->setValue(nx * 100.0f); module->cornerTLY->setValue(ny * 100.0f); break;
+		case 1: module->cornerTRX->setValue(nx * 100.0f); module->cornerTRY->setValue(ny * 100.0f); break;
+		case 2: module->cornerBRX->setValue(nx * 100.0f); module->cornerBRY->setValue(ny * 100.0f); break;
+		case 3: module->cornerBLX->setValue(nx * 100.0f); module->cornerBLY->setValue(ny * 100.0f); break;
+		default: break;
+	}
+	module->syncCornersIntoMeshBoundary();
+	updateSettings();
+}
+
+void VideoMonitorOutWindow::paintOverChildren(Graphics& g)
+{
+	const int count = handleCount();
+	if (count <= 0) return;
+
+	for (int i = 0; i < count; ++i)
+	{
+		const Point<float> p = handleDisplayPos(i);
+		const bool active = (i == dragHandle);
+		g.setColour(active ? Colours::yellow : Colours::white.withAlpha(0.9f));
+		g.fillEllipse(p.x - 6.0f, p.y - 6.0f, 12.0f, 12.0f);
+		g.setColour(Colours::black.withAlpha(0.8f));
+		g.drawEllipse(p.x - 6.0f, p.y - 6.0f, 12.0f, 12.0f, 1.5f);
+	}
+
+	// Outline between corner handles when editing corners.
+	if (module != nullptr && module->editCorners != nullptr && module->editCorners->boolValue()
+		&& !(module->editMesh != nullptr && module->editMesh->boolValue()))
+	{
+		Path p;
+		for (int i = 0; i < 4; ++i)
+		{
+			const Point<float> pt = handleDisplayPos(i);
+			if (i == 0) p.startNewSubPath(pt);
+			else p.lineTo(pt);
+		}
+		p.closeSubPath();
+		g.setColour(Colours::yellow.withAlpha(0.55f));
+		g.strokePath(p, PathStrokeType(1.5f));
+	}
+}
+
+void VideoMonitorOutWindow::mouseDown(const MouseEvent& e)
+{
+	dragHandle = hitTestHandle(e.position);
+	repaint();
+}
+
+void VideoMonitorOutWindow::mouseDrag(const MouseEvent& e)
+{
+	if (dragHandle < 0) return;
+	applyHandleDrag(dragHandle, e.position);
+	repaint();
+}
+
+void VideoMonitorOutWindow::mouseUp(const MouseEvent&)
+{
+	dragHandle = -1;
+	repaint();
+}
+
 // =============================================================================
 // VideoMonitorOutModule
 // =============================================================================
@@ -115,6 +296,7 @@ VideoMonitorOutModule::VideoMonitorOutModule() :
 	Module(getTypeString())
 {
 	setupIOConfiguration(false, false);
+	hideScripts();
 	routeId = VideoRouteId::allocate();
 
 	monitor = moduleParams.addEnumParameter("Monitor", "The monitor the output window appears on. None closes the output window.");
@@ -130,6 +312,24 @@ VideoMonitorOutModule::VideoMonitorOutModule() :
 	featherRight = moduleParams.addFloatParameter("Feather Right", "Fade width on the right edge, in percentage of screen width", 0, 0, 50);
 	featherTop = moduleParams.addFloatParameter("Feather Top", "Fade width on the top edge, in percentage of screen height", 0, 0, 50);
 	featherBottom = moduleParams.addFloatParameter("Feather Bottom", "Fade width on the bottom edge, in percentage of screen height", 0, 0, 50);
+
+	cornerCorrection = moduleParams.addBoolParameter("Corner Correction", "Warp the output with four movable corners (keystone / mapping)", false);
+	cornerTLX = addCornerParam(moduleParams, "Corner TL X", 0.0f);
+	cornerTLY = addCornerParam(moduleParams, "Corner TL Y", 0.0f);
+	cornerTRX = addCornerParam(moduleParams, "Corner TR X", 100.0f);
+	cornerTRY = addCornerParam(moduleParams, "Corner TR Y", 0.0f);
+	cornerBRX = addCornerParam(moduleParams, "Corner BR X", 100.0f);
+	cornerBRY = addCornerParam(moduleParams, "Corner BR Y", 100.0f);
+	cornerBLX = addCornerParam(moduleParams, "Corner BL X", 0.0f);
+	cornerBLY = addCornerParam(moduleParams, "Corner BL Y", 100.0f);
+	editCorners = moduleParams.addBoolParameter("Edit Corners", "Show draggable corner handles on the output window", false);
+	resetCorners = moduleParams.addTrigger("Reset Corners", "Reset the four corners to the full output rectangle");
+
+	meshWarp = moduleParams.addBoolParameter("Mesh Warp", "Use a denser control mesh for soft output mapping", false);
+	meshCols = moduleParams.addIntParameter("Mesh Columns", "Horizontal mesh subdivisions", 4, 2, CompositionRenderer::SceneSettings::kMaxMeshDiv);
+	meshRows = moduleParams.addIntParameter("Mesh Rows", "Vertical mesh subdivisions", 4, 2, CompositionRenderer::SceneSettings::kMaxMeshDiv);
+	editMesh = moduleParams.addBoolParameter("Edit Mesh", "Show draggable mesh handles on the output window", false);
+	resetMesh = moduleParams.addTrigger("Reset Mesh", "Rebuild the mesh from the current four corners");
 
 #if JUCE_WINDOWS
 	// Global low-level keyboard hook : Escape closes the output window even
@@ -147,6 +347,7 @@ VideoMonitorOutModule::~VideoMonitorOutModule()
 		KeyboardHooker::getInstance()->removeListener(this);
 #endif
 
+	releaseKioskIfOwned();
 	window = nullptr;
 }
 
@@ -182,7 +383,8 @@ void VideoMonitorOutModule::updateWindow()
 	// reads as (int)var() == 0 which must not equal monitor 0.
 	if (monitor == nullptr || testCard == nullptr || featherEnabled == nullptr
 		|| featherAmount == nullptr || featherLeft == nullptr || featherRight == nullptr
-		|| featherTop == nullptr || featherBottom == nullptr)
+		|| featherTop == nullptr || featherBottom == nullptr
+		|| cornerCorrection == nullptr || meshWarp == nullptr)
 		return;
 
 	const bool shouldShow = enabled->boolValue() && monitor->getValueKey().isNotEmpty() && (int) monitor->getValueData() >= 0;
@@ -205,22 +407,135 @@ void VideoMonitorOutModule::updateWindow()
 
 		window->setBounds(displays[displayIndex].totalArea);
 		window->setVisible(true);
+		// Hide the macOS menu bar and Dock while projecting so the top of the
+		// output (and edit handles) are not covered.
+		Desktop::getInstance().setKioskModeComponent(window.get(), false);
 		window->updateSettings();
 	}
 	else
 	{
 		if (window != nullptr)
 		{
+			releaseKioskIfOwned();
 			window->setVisible(false);
 			window = nullptr;
 		}
 	}
 }
 
+void VideoMonitorOutModule::releaseKioskIfOwned()
+{
+	if (window != nullptr && Desktop::getInstance().getKioskModeComponent() == window.get())
+		Desktop::getInstance().setKioskModeComponent(nullptr);
+}
+
 void VideoMonitorOutModule::closeVideoOutputWindow()
 {
 	monitor->setValueWithKey("None");
 	updateWindow();
+}
+
+void VideoMonitorOutModule::resetCornerParams()
+{
+	if (cornerTLX == nullptr) return;
+	cornerTLX->setValue(0.0f);
+	cornerTLY->setValue(0.0f);
+	cornerTRX->setValue(100.0f);
+	cornerTRY->setValue(0.0f);
+	cornerBRX->setValue(100.0f);
+	cornerBRY->setValue(100.0f);
+	cornerBLX->setValue(0.0f);
+	cornerBLY->setValue(100.0f);
+	resetMeshPoints();
+}
+
+void VideoMonitorOutModule::resetMeshPoints()
+{
+	CompositionRenderer::SceneSettings tmp;
+	tmp.cornerTL[0] = cornerTLX->floatValue() / 100.0f;
+	tmp.cornerTL[1] = cornerTLY->floatValue() / 100.0f;
+	tmp.cornerTR[0] = cornerTRX->floatValue() / 100.0f;
+	tmp.cornerTR[1] = cornerTRY->floatValue() / 100.0f;
+	tmp.cornerBR[0] = cornerBRX->floatValue() / 100.0f;
+	tmp.cornerBR[1] = cornerBRY->floatValue() / 100.0f;
+	tmp.cornerBL[0] = cornerBLX->floatValue() / 100.0f;
+	tmp.cornerBL[1] = cornerBLY->floatValue() / 100.0f;
+	tmp.meshCols = meshCols != nullptr ? meshCols->intValue() : 4;
+	tmp.meshRows = meshRows != nullptr ? meshRows->intValue() : 4;
+	tmp.initMeshFromCorners();
+	std::memcpy(meshPoints, tmp.meshPoints, sizeof(meshPoints));
+	meshPointsValid = true;
+	if (window != nullptr) window->updateSettings();
+}
+
+void VideoMonitorOutModule::ensureMeshInitialized()
+{
+	if (meshPointsValid) return;
+	resetMeshPoints();
+}
+
+void VideoMonitorOutModule::syncCornersIntoMeshBoundary()
+{
+	if (!meshPointsValid || meshCols == nullptr || meshRows == nullptr) return;
+	const int cols = meshCols->intValue();
+	const int rows = meshRows->intValue();
+	auto setPt = [&](int x, int y, float nx, float ny)
+	{
+		const int idx = (y * (cols + 1) + x) * 2;
+		meshPoints[idx] = nx;
+		meshPoints[idx + 1] = ny;
+	};
+	setPt(0, 0, cornerTLX->floatValue() / 100.0f, cornerTLY->floatValue() / 100.0f);
+	setPt(cols, 0, cornerTRX->floatValue() / 100.0f, cornerTRY->floatValue() / 100.0f);
+	setPt(cols, rows, cornerBRX->floatValue() / 100.0f, cornerBRY->floatValue() / 100.0f);
+	setPt(0, rows, cornerBLX->floatValue() / 100.0f, cornerBLY->floatValue() / 100.0f);
+}
+
+void VideoMonitorOutModule::applyOutputLookTo(CompositionRenderer::SceneSettings& s) const
+{
+	if (testCard == nullptr || featherEnabled == nullptr || cornerCorrection == nullptr || meshWarp == nullptr)
+		return;
+
+	s.testCard = testCard->boolValue();
+	s.featherEnabled = featherEnabled->boolValue();
+	s.featherAmount = featherAmount->floatValue();
+	s.featherLeft = featherLeft->floatValue();
+	s.featherRight = featherRight->floatValue();
+	s.featherTop = featherTop->floatValue();
+	s.featherBottom = featherBottom->floatValue();
+
+	s.cornerCorrection = cornerCorrection->boolValue();
+	s.cornerTL[0] = cornerTLX->floatValue() / 100.0f;
+	s.cornerTL[1] = cornerTLY->floatValue() / 100.0f;
+	s.cornerTR[0] = cornerTRX->floatValue() / 100.0f;
+	s.cornerTR[1] = cornerTRY->floatValue() / 100.0f;
+	s.cornerBR[0] = cornerBRX->floatValue() / 100.0f;
+	s.cornerBR[1] = cornerBRY->floatValue() / 100.0f;
+	s.cornerBL[0] = cornerBLX->floatValue() / 100.0f;
+	s.cornerBL[1] = cornerBLY->floatValue() / 100.0f;
+
+	s.meshWarp = meshWarp->boolValue();
+	s.meshCols = meshCols != nullptr ? meshCols->intValue() : 4;
+	s.meshRows = meshRows != nullptr ? meshRows->intValue() : 4;
+	if (meshPointsValid)
+	{
+		const int n = (s.meshCols + 1) * (s.meshRows + 1) * 2;
+		std::memcpy(s.meshPoints, meshPoints, (size_t) n * sizeof(float));
+		s.meshPointsValid = true;
+	}
+	else
+	{
+		s.initMeshFromCorners();
+	}
+}
+
+void VideoMonitorOutModule::onWarpParamChanged()
+{
+	if (window != nullptr)
+	{
+		window->updateSettings();
+		window->updateEditInteraction();
+	}
 }
 
 #if JUCE_WINDOWS
@@ -230,7 +545,7 @@ void VideoMonitorOutModule::keyChanged(int keyCode, bool pressed)
 
 	// Ctrl+Shift+M. The hook only reports the key itself, so read the modifiers
 	// directly : GetAsyncKeyState is global, unlike GetKeyState which reflects
-	// the calling thread's queue and is unreliable from the hook thread.
+	// the calling thread's message queue and is unreliable from the hook thread.
 	if ((GetAsyncKeyState(VK_CONTROL) & 0x8000) == 0) return;
 	if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0) return;
 
@@ -257,9 +572,7 @@ void VideoMonitorOutModule::onContainerParameterChangedInternal(Parameter* p)
 	Module::onContainerParameterChangedInternal(p);
 
 	if (p == enabled)
-	{
 		updateWindow();
-	}
 }
 
 void VideoMonitorOutModule::onControllableFeedbackUpdateInternal(ControllableContainer* cc, Controllable* c)
@@ -273,15 +586,75 @@ void VideoMonitorOutModule::onControllableFeedbackUpdateInternal(ControllableCon
 		updateWindow();
 	}
 	else if (c == testCard || c == featherEnabled || c == featherAmount
-		|| c == featherLeft || c == featherRight || c == featherTop || c == featherBottom)
+		|| c == featherLeft || c == featherRight || c == featherTop || c == featherBottom
+		|| c == cornerCorrection || c == cornerTLX || c == cornerTLY || c == cornerTRX || c == cornerTRY
+		|| c == cornerBRX || c == cornerBRY || c == cornerBLX || c == cornerBLY
+		|| c == editCorners || c == meshWarp || c == meshCols || c == meshRows || c == editMesh)
 	{
-		if (window != nullptr)
-			window->updateSettings();
+		if (c == meshCols || c == meshRows)
+			resetMeshPoints();
+		else if (c == cornerTLX || c == cornerTLY || c == cornerTRX || c == cornerTRY
+			|| c == cornerBRX || c == cornerBRY || c == cornerBLX || c == cornerBLY)
+			syncCornersIntoMeshBoundary();
+
+		onWarpParamChanged();
+	}
+	else if (c == resetCorners)
+	{
+		resetCornerParams();
+		onWarpParamChanged();
+	}
+	else if (c == resetMesh)
+	{
+		resetMeshPoints();
+		onWarpParamChanged();
 	}
 }
 
 void VideoMonitorOutModule::clearItem()
 {
+	releaseKioskIfOwned();
 	window = nullptr;
 	Module::clearItem();
+}
+
+var VideoMonitorOutModule::getJSONData(bool includeNonOverriden)
+{
+	var data = Module::getJSONData(includeNonOverriden);
+	if (meshPointsValid && meshCols != nullptr && meshRows != nullptr)
+	{
+		var points;
+		const int n = (meshCols->intValue() + 1) * (meshRows->intValue() + 1) * 2;
+		for (int i = 0; i < n; ++i)
+			points.append(meshPoints[i]);
+		data.getDynamicObject()->setProperty("meshPoints", points);
+	}
+	return data;
+}
+
+void VideoMonitorOutModule::loadJSONDataItemInternal(var data)
+{
+	Module::loadJSONDataItemInternal(data);
+
+	meshPointsValid = false;
+	if (data.hasProperty("meshPoints"))
+	{
+		Array<var>* arr = data.getProperty("meshPoints", var()).getArray();
+		if (arr != nullptr && meshCols != nullptr && meshRows != nullptr)
+		{
+			const int expected = (meshCols->intValue() + 1) * (meshRows->intValue() + 1) * 2;
+			if (arr->size() >= expected)
+			{
+				for (int i = 0; i < expected; ++i)
+					meshPoints[i] = (float) arr->getUnchecked(i);
+				meshPointsValid = true;
+			}
+		}
+	}
+
+	if (!meshPointsValid)
+		resetMeshPoints();
+
+	if (window != nullptr)
+		window->updateSettings();
 }

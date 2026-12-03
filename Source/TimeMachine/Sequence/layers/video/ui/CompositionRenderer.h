@@ -62,6 +62,56 @@ namespace CompositionRenderer
 		float featherRight = 0;
 		float featherTop = 0;
 		float featherBottom = 0;
+
+		// Output warp (Video monitor out). Corners/mesh are normalized 0..1 with
+		// (0,0) = top-left of the window and (1,1) = bottom-right.
+		bool cornerCorrection = false;
+		float cornerTL[2] { 0.0f, 0.0f };
+		float cornerTR[2] { 1.0f, 0.0f };
+		float cornerBR[2] { 1.0f, 1.0f };
+		float cornerBL[2] { 0.0f, 1.0f };
+
+		// Phase-2 mesh warp. When enabled, meshPoints replaces the single quad.
+		// Grid is (meshCols+1) by (meshRows+1) control points, row-major, xy pairs.
+		bool meshWarp = false;
+		int meshCols = 4; // subdivisions on X (2..8)
+		int meshRows = 4; // subdivisions on Y (2..8)
+		static constexpr int kMaxMeshDiv = 8;
+		static constexpr int kMaxMeshPoints = (kMaxMeshDiv + 1) * (kMaxMeshDiv + 1);
+		float meshPoints[kMaxMeshPoints * 2] {};
+		bool meshPointsValid = false;
+
+		void resetCorners()
+		{
+			cornerTL[0] = 0.0f; cornerTL[1] = 0.0f;
+			cornerTR[0] = 1.0f; cornerTR[1] = 0.0f;
+			cornerBR[0] = 1.0f; cornerBR[1] = 1.0f;
+			cornerBL[0] = 0.0f; cornerBL[1] = 1.0f;
+		}
+
+		void initMeshFromCorners()
+		{
+			const int cols = juce::jlimit(1, kMaxMeshDiv, meshCols);
+			const int rows = juce::jlimit(1, kMaxMeshDiv, meshRows);
+			meshCols = cols;
+			meshRows = rows;
+			for (int j = 0; j <= rows; ++j)
+			{
+				const float v = (float) j / (float) rows;
+				const float leftX = cornerTL[0] + (cornerBL[0] - cornerTL[0]) * v;
+				const float leftY = cornerTL[1] + (cornerBL[1] - cornerTL[1]) * v;
+				const float rightX = cornerTR[0] + (cornerBR[0] - cornerTR[0]) * v;
+				const float rightY = cornerTR[1] + (cornerBR[1] - cornerTR[1]) * v;
+				for (int i = 0; i <= cols; ++i)
+				{
+					const float u = (float) i / (float) cols;
+					const int idx = (j * (cols + 1) + i) * 2;
+					meshPoints[idx] = leftX + (rightX - leftX) * u;
+					meshPoints[idx + 1] = leftY + (rightY - leftY) * u;
+				}
+			}
+			meshPointsValid = true;
+		}
 	};
 
 	// Message thread. Publish the timeline state and remove retiring players

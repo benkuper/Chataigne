@@ -109,6 +109,94 @@ namespace
 		"	gl_FragColor = vec4(outCol, ao);\n"
 		"}\n";
 
+	const char* warpFragmentShader =
+		"#version 120\n"
+		"varying vec2 vUv;\n"
+		"uniform sampler2D uTex;\n"
+		"uniform int uFlipY;\n"
+		"\n"
+		"void main()\n"
+		"{\n"
+		"	vec2 uv = (uFlipY == 1) ? vec2(vUv.x, 1.0 - vUv.y) : vUv;\n"
+		"	gl_FragColor = texture2D(uTex, uv);\n"
+		"}\n";
+
+	// Fullscreen corner pin: dest pixel → source UV via inverse homography.
+	// Avoids the diagonal crease you get from triangulating one deformed GL quad.
+	const char* homographyFragmentShader =
+		"#version 120\n"
+		"varying vec2 vUv;\n"
+		"uniform sampler2D uTex;\n"
+		"uniform int uFlipY;\n"
+		"uniform mat3 uHinv;\n"
+		"\n"
+		"void main()\n"
+		"{\n"
+		"	vec3 h = uHinv * vec3(vUv, 1.0);\n"
+		"	if (abs(h.z) < 1.0e-6) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+		"	vec2 uv = h.xy / h.z;\n"
+		"	if (uv.x < -0.001 || uv.x > 1.001 || uv.y < -0.001 || uv.y > 1.001)\n"
+		"	{\n"
+		"		gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+		"		return;\n"
+		"	}\n"
+		"	uv = clamp(uv, 0.0, 1.0);\n"
+		"	if (uFlipY == 1) uv.y = 1.0 - uv.y;\n"
+		"	gl_FragColor = texture2D(uTex, uv);\n"
+		"}\n";
+
+	static bool compileLinkProgram(const char* vsSrc, const char* fsSrc, GLuint& programOut, const char* label)
+	{
+		GLuint v = glCreateShader(GL_VERTEX_SHADER);
+		glShaderSource(v, 1, &vsSrc, nullptr);
+		glCompileShader(v);
+
+		GLuint f = glCreateShader(GL_FRAGMENT_SHADER);
+		glShaderSource(f, 1, &fsSrc, nullptr);
+		glCompileShader(f);
+
+		GLint ok = 0;
+		char log[1024] = { 0 };
+
+		glGetShaderiv(v, GL_COMPILE_STATUS, &ok);
+		if (ok == 0)
+		{
+			glGetShaderInfoLog(v, sizeof(log), nullptr, log);
+			NLOGERROR("Video", String(label) + " vertex shader error : " << String(log));
+			glDeleteShader(v); glDeleteShader(f);
+			return false;
+		}
+
+		glGetShaderiv(f, GL_COMPILE_STATUS, &ok);
+		if (ok == 0)
+		{
+			glGetShaderInfoLog(f, sizeof(log), nullptr, log);
+			NLOGERROR("Video", String(label) + " fragment shader error : " << String(log));
+			glDeleteShader(v); glDeleteShader(f);
+			return false;
+		}
+
+		GLuint program = glCreateProgram();
+		glAttachShader(program, v);
+		glAttachShader(program, f);
+		glLinkProgram(program);
+
+		glGetProgramiv(program, GL_LINK_STATUS, &ok);
+		if (ok == 0)
+		{
+			glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+			NLOGERROR("Video", String(label) + " program link error : " << String(log));
+			glDeleteProgram(program);
+			glDeleteShader(v); glDeleteShader(f);
+			return false;
+		}
+
+		glDeleteShader(v);
+		glDeleteShader(f);
+		programOut = program;
+		return true;
+	}
+
 	struct CompositorGL
 	{
 		GLuint program = 0;
@@ -127,59 +215,11 @@ namespace
 		void ensure()
 		{
 			if (program != 0 || failed) return;
-
-			const char* vs = blitVertexShader;
-			const char* fs = blitFragmentShader;
-
-			GLuint v = glCreateShader(GL_VERTEX_SHADER);
-			glShaderSource(v, 1, &vs, nullptr);
-			glCompileShader(v);
-
-			GLuint f = glCreateShader(GL_FRAGMENT_SHADER);
-			glShaderSource(f, 1, &fs, nullptr);
-			glCompileShader(f);
-
-		GLint ok = 0;
-		char log[1024] = { 0 };
-
-		glGetShaderiv(v, GL_COMPILE_STATUS, &ok);
-		if (ok == 0)
+			if (!compileLinkProgram(blitVertexShader, blitFragmentShader, program, "Compositor"))
 			{
-				glGetShaderInfoLog(v, sizeof(log), nullptr, log);
-				NLOGERROR("Video", "Compositor vertex shader error : " << String(log));
-				glDeleteShader(v); glDeleteShader(f);
 				failed = true;
 				return;
 			}
-
-		glGetShaderiv(f, GL_COMPILE_STATUS, &ok);
-		if (ok == 0)
-			{
-				glGetShaderInfoLog(f, sizeof(log), nullptr, log);
-				NLOGERROR("Video", "Compositor fragment shader error : " << String(log));
-				glDeleteShader(v); glDeleteShader(f);
-				failed = true;
-				return;
-			}
-
-			program = glCreateProgram();
-			glAttachShader(program, v);
-			glAttachShader(program, f);
-			glLinkProgram(program);
-
-		glGetProgramiv(program, GL_LINK_STATUS, &ok);
-		if (ok == 0)
-			{
-				glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-				NLOGERROR("Video", "Compositor program link error : " << String(log));
-				glDeleteProgram(program); program = 0;
-				glDeleteShader(v); glDeleteShader(f);
-				failed = true;
-				return;
-			}
-
-			glDeleteShader(v);
-			glDeleteShader(f);
 
 			uSrc = glGetUniformLocation(program, "uSrc");
 			uDst = glGetUniformLocation(program, "uDst");
@@ -193,7 +233,272 @@ namespace
 		}
 	};
 
+	struct WarpGL
+	{
+		GLuint program = 0;
+		bool failed = false;
+		GLint uTex = -1;
+		GLint uFlipY = -1;
+
+		void ensure()
+		{
+			if (program != 0 || failed) return;
+			if (!compileLinkProgram(blitVertexShader, warpFragmentShader, program, "Warp blit"))
+			{
+				failed = true;
+				return;
+			}
+			uTex = glGetUniformLocation(program, "uTex");
+			uFlipY = glGetUniformLocation(program, "uFlipY");
+		}
+	};
+
+	struct HomographyGL
+	{
+		GLuint program = 0;
+		bool failed = false;
+		GLint uTex = -1;
+		GLint uFlipY = -1;
+		GLint uHinv = -1;
+
+		void ensure()
+		{
+			if (program != 0 || failed) return;
+			if (!compileLinkProgram(blitVertexShader, homographyFragmentShader, program, "Homography warp"))
+			{
+				failed = true;
+				return;
+			}
+			uTex = glGetUniformLocation(program, "uTex");
+			uFlipY = glGetUniformLocation(program, "uFlipY");
+			uHinv = glGetUniformLocation(program, "uHinv");
+		}
+	};
+
 	CompositorGL compositorGL;
+	WarpGL warpGL;
+	HomographyGL homographyGL;
+
+	inline void normToNdc(float x, float y, float& ndcX, float& ndcY)
+	{
+		ndcX = x * 2.0f - 1.0f;
+		ndcY = 1.0f - y * 2.0f;
+	}
+
+	bool invert3x3(const float m[9], float out[9])
+	{
+		const float a = m[0], b = m[1], c = m[2];
+		const float d = m[3], e = m[4], f = m[5];
+		const float g = m[6], h = m[7], i = m[8];
+		const float A = e * i - f * h;
+		const float B = f * g - d * i;
+		const float C = d * h - e * g;
+		const float det = a * A + b * B + c * C;
+		if (std::fabs(det) < 1.0e-8f) return false;
+		const float inv = 1.0f / det;
+		out[0] = A * inv;
+		out[1] = (c * h - b * i) * inv;
+		out[2] = (b * f - c * e) * inv;
+		out[3] = B * inv;
+		out[4] = (a * i - c * g) * inv;
+		out[5] = (c * d - a * f) * inv;
+		out[6] = C * inv;
+		out[7] = (b * g - a * h) * inv;
+		out[8] = (a * e - b * d) * inv;
+		return true;
+	}
+
+	// Homography mapping unit-square corners → destination quad (TL,TR,BR,BL).
+	// Solves the standard 8-parameter system with h22 = 1.
+	bool homographyFromUnitSquare(const float dst[4][2], float H[9])
+	{
+		const float src[4][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
+		double A[8][8] = {};
+		double b[8] = {};
+
+		for (int k = 0; k < 4; ++k)
+		{
+			const double x = src[k][0], y = src[k][1];
+			const double X = dst[k][0], Y = dst[k][1];
+			const int r0 = k * 2, r1 = k * 2 + 1;
+			A[r0][0] = x; A[r0][1] = y; A[r0][2] = 1.0;
+			A[r0][6] = -X * x; A[r0][7] = -X * y;
+			b[r0] = X;
+			A[r1][3] = x; A[r1][4] = y; A[r1][5] = 1.0;
+			A[r1][6] = -Y * x; A[r1][7] = -Y * y;
+			b[r1] = Y;
+		}
+
+		// Gaussian elimination with partial pivoting.
+		for (int col = 0; col < 8; ++col)
+		{
+			int pivot = col;
+			for (int r = col + 1; r < 8; ++r)
+				if (std::fabs(A[r][col]) > std::fabs(A[pivot][col])) pivot = r;
+			if (std::fabs(A[pivot][col]) < 1.0e-10) return false;
+			if (pivot != col)
+			{
+				for (int c = 0; c < 8; ++c) std::swap(A[pivot][c], A[col][c]);
+				std::swap(b[pivot], b[col]);
+			}
+			const double div = A[col][col];
+			for (int c = col; c < 8; ++c) A[col][c] /= div;
+			b[col] /= div;
+			for (int r = 0; r < 8; ++r)
+			{
+				if (r == col) continue;
+				const double f = A[r][col];
+				for (int c = col; c < 8; ++c) A[r][c] -= f * A[col][c];
+				b[r] -= f * b[col];
+			}
+		}
+
+		for (int i = 0; i < 8; ++i) H[i] = (float) b[i];
+		H[8] = 1.0f;
+		return true;
+	}
+
+	void drawHomographyCornerWarp(const CompositionRenderer::SceneSettings& settings)
+	{
+		homographyGL.ensure();
+		if (homographyGL.program == 0) return;
+
+		const float dst[4][2] = {
+			{ settings.cornerTL[0], settings.cornerTL[1] },
+			{ settings.cornerTR[0], settings.cornerTR[1] },
+			{ settings.cornerBR[0], settings.cornerBR[1] },
+			{ settings.cornerBL[0], settings.cornerBL[1] }
+		};
+
+		float H[9], Hinv[9];
+		if (!homographyFromUnitSquare(dst, H) || !invert3x3(H, Hinv))
+			return;
+
+		glUseProgram(homographyGL.program);
+		glUniform1i(homographyGL.uTex, 0);
+		glUniform1i(homographyGL.uFlipY, 1);
+		// GLSL mat3 is column-major; Hinv is row-major → transpose on upload.
+		glUniformMatrix3fv(homographyGL.uHinv, 1, GL_TRUE, Hinv);
+
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_SCISSOR_TEST);
+		glDisable(GL_BLEND);
+		glDisable(GL_CULL_FACE);
+
+		glBegin(GL_QUADS);
+		glMultiTexCoord2f(GL_TEXTURE0, 0.0f, 0.0f); glVertex2f(-1.0f, 1.0f);
+		glMultiTexCoord2f(GL_TEXTURE0, 1.0f, 0.0f); glVertex2f( 1.0f, 1.0f);
+		glMultiTexCoord2f(GL_TEXTURE0, 1.0f, 1.0f); glVertex2f( 1.0f,-1.0f);
+		glMultiTexCoord2f(GL_TEXTURE0, 0.0f, 1.0f); glVertex2f(-1.0f,-1.0f);
+		glEnd();
+		glUseProgram(0);
+	}
+
+	float catmullRom1D(float p0, float p1, float p2, float p3, float t)
+	{
+		const float t2 = t * t;
+		const float t3 = t2 * t;
+		return 0.5f * ((2.0f * p1)
+			+ (-p0 + p2) * t
+			+ (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2
+			+ (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
+	}
+
+	void evaluateSmoothMeshPoint(const CompositionRenderer::SceneSettings& settings,
+		int cols, int rows, float u, float v, float& x, float& y)
+	{
+		const float gx = u * (float) cols;
+		const float gy = v * (float) rows;
+		const int i = jlimit(0, cols - 1, (int) std::floor(gx));
+		const int j = jlimit(0, rows - 1, (int) std::floor(gy));
+		const float tx = jlimit(0.0f, 1.0f, gx - (float) i);
+		const float ty = jlimit(0.0f, 1.0f, gy - (float) j);
+
+		auto ctrl = [&](int cx, int cy, float& ox, float& oy)
+		{
+			cx = jlimit(0, cols, cx);
+			cy = jlimit(0, rows, cy);
+			const int idx = (cy * (cols + 1) + cx) * 2;
+			ox = settings.meshPoints[idx];
+			oy = settings.meshPoints[idx + 1];
+		};
+
+		float px[4][4], py[4][4];
+		for (int jj = 0; jj < 4; ++jj)
+			for (int ii = 0; ii < 4; ++ii)
+				ctrl(i + ii - 1, j + jj - 1, px[jj][ii], py[jj][ii]);
+
+		float rx[4], ry[4];
+		for (int jj = 0; jj < 4; ++jj)
+		{
+			rx[jj] = catmullRom1D(px[jj][0], px[jj][1], px[jj][2], px[jj][3], tx);
+			ry[jj] = catmullRom1D(py[jj][0], py[jj][1], py[jj][2], py[jj][3], tx);
+		}
+		x = catmullRom1D(rx[0], rx[1], rx[2], rx[3], ty);
+		y = catmullRom1D(ry[0], ry[1], ry[2], ry[3], ty);
+	}
+
+	void drawWarpedMesh(const CompositionRenderer::SceneSettings& settings)
+	{
+		const bool useMesh = settings.meshWarp && settings.meshPointsValid;
+		if (!useMesh)
+		{
+			drawHomographyCornerWarp(settings);
+			return;
+		}
+
+		warpGL.ensure();
+		if (warpGL.program == 0) return;
+
+		const int cols = jlimit(1, CompositionRenderer::SceneSettings::kMaxMeshDiv, settings.meshCols);
+		const int rows = jlimit(1, CompositionRenderer::SceneSettings::kMaxMeshDiv, settings.meshRows);
+
+		// Dense Catmull-Rom tessellation: control mesh stays editable/coarse,
+		// while the drawn surface is smooth instead of faceted.
+		constexpr int kTessPerCell = 10;
+		const int tessU = cols * kTessPerCell;
+		const int tessV = rows * kTessPerCell;
+
+		glUseProgram(warpGL.program);
+		glUniform1i(warpGL.uTex, 0);
+		glUniform1i(warpGL.uFlipY, 1); // composite FBO: image top at v=1
+
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_SCISSOR_TEST);
+		glDisable(GL_BLEND);
+		glDisable(GL_CULL_FACE);
+
+		glBegin(GL_TRIANGLES);
+		for (int j = 0; j < tessV; ++j)
+		{
+			for (int i = 0; i < tessU; ++i)
+			{
+				const float u0 = (float) i / (float) tessU;
+				const float u1 = (float) (i + 1) / (float) tessU;
+				const float v0 = (float) j / (float) tessV;
+				const float v1 = (float) (j + 1) / (float) tessV;
+
+				float x00, y00, x10, y10, x11, y11, x01, y01;
+				evaluateSmoothMeshPoint(settings, cols, rows, u0, v0, x00, y00);
+				evaluateSmoothMeshPoint(settings, cols, rows, u1, v0, x10, y10);
+				evaluateSmoothMeshPoint(settings, cols, rows, u1, v1, x11, y11);
+				evaluateSmoothMeshPoint(settings, cols, rows, u0, v1, x01, y01);
+
+				float nx, ny;
+				auto emit = [&](float x, float y, float u, float v)
+				{
+					normToNdc(x, y, nx, ny);
+					glMultiTexCoord2f(GL_TEXTURE0, u, v);
+					glVertex2f(nx, ny);
+				};
+
+				emit(x00, y00, u0, v0); emit(x10, y10, u1, v0); emit(x11, y11, u1, v1);
+				emit(x00, y00, u0, v0); emit(x11, y11, u1, v1); emit(x01, y01, u0, v1);
+			}
+		}
+		glEnd();
+		glUseProgram(0);
+	}
 }
 
 // ==============================================================================
@@ -1110,7 +1415,28 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		src = featherDst;
 	}
 
-	// 5) Read the final composite back to a persistent CPU buffer.
+	// 5) Optional corner / mesh warp: redraw the composite into a black frame
+	//    through a deformed textured mesh (output-window mapping).
+	const bool warpEnabled = settings.cornerCorrection || settings.meshWarp;
+	if (warpEnabled)
+	{
+		OpenGLFrameBuffer* warpDst = (src == &pingFB) ? &pongFB : &pingFB;
+		bindTarget(*warpDst, w, h);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, src->getTextureID());
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+		drawWarpedMesh(settings);
+		src = warpDst;
+	}
+
+	// 6) Read the final composite back to a persistent CPU buffer.
 	{
 		glBindFramebuffer(GL_FRAMEBUFFER, src->getFrameBufferID());
 		glPixelStorei(GL_PACK_ALIGNMENT, 4);
