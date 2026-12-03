@@ -195,6 +195,15 @@ void ChataigneVideoLayer::audioModuleWillBeDestroyed(AudioModule* module)
 	if (audioModule == module) setAudioModule(nullptr);
 }
 
+void ChataigneVideoLayer::audioModuleEnabledChanged(AudioModule* module)
+{
+	if (audioModule != module) return;
+	// Push volume=0 (or restore) immediately; players also refresh AO via their own listener.
+	lastAppliedVolume = -1.0f;
+	lastAppliedOverlapVolume = -1.0f;
+	applyVolumeToPlayer();
+}
+
 void ChataigneVideoLayer::itemAdded(Module* m)
 {
 	AudioModule* am = dynamic_cast<AudioModule*>(m);
@@ -252,6 +261,7 @@ void ChataigneVideoLayer::itemsRemoved(Array<Module*> modules)
 float ChataigneVideoLayer::getVolumeFactor()
 {
 	if (audioModule == nullptr) return VideoLayer::getVolumeFactor();
+	if (!audioModule->enabled->boolValue()) return 0.0f;
 	return VideoLayer::getVolumeFactor() * audioModule->outVolume->floatValue();
 }
 

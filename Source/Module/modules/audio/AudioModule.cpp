@@ -349,6 +349,9 @@ void AudioModule::onContainerParameterChangedInternal(Parameter* p)
 	if (p == enabled)
 	{
 		setPlayerActive(enabled->boolValue());
+		// Video layers may route through mpv CoreAudio (bypassing this graph).
+		// Tell listeners so they can tear down / restore that AO on enable flips.
+		audioModuleListeners.call(&AudioModuleListener::audioModuleEnabledChanged, this);
 	}
 }
 

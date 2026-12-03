@@ -63,6 +63,7 @@ public:
 	void itemRemoved(Module* m) override;
 	void itemsRemoved(Array<Module*> modules) override;
 	void audioModuleWillBeDestroyed(AudioModule* module) override;
+	void audioModuleEnabledChanged(AudioModule* module) override;
 
 	float getVolumeFactor() override;
 
