@@ -329,6 +329,9 @@ void MPVPlayer::setupMPV()
 	mpv_set_option_string(mpv, "hr-seek-framedrop", "yes");
 	mpv_set_option_string(mpv, "keep-open", "yes");
 	mpv_set_option_string(mpv, "keep-open-pause", "yes");
+	// Photos otherwise end after ~1s (mpv default) and trip EOF/resync. Timeline
+	// length for stills is owned by the clip, not the decoder.
+	setOption("image-display-duration", "inf");
 	// Embedded libmpv: never block the GL thread on the display/audio clock.
 	setOption("video-timing-offset", "0");
 	setOption("video-sync", "audio");
