@@ -414,13 +414,46 @@ namespace
 		const float tx = jlimit(0.0f, 1.0f, gx - (float) i);
 		const float ty = jlimit(0.0f, 1.0f, gy - (float) j);
 
-		auto ctrl = [&](int cx, int cy, float& ox, float& oy)
+		auto stored = [&](int cx, int cy, float& ox, float& oy)
 		{
-			cx = jlimit(0, cols, cx);
-			cy = jlimit(0, rows, cy);
 			const int idx = (cy * (cols + 1) + cx) * 2;
 			ox = settings.meshPoints[idx];
 			oy = settings.meshPoints[idx + 1];
+		};
+
+		// Linear-extrapolated ghost points outside the grid. Clamping (repeating
+		// the edge) makes Catmull-Rom bow an identity mesh as soon as Mesh Warp
+		// is enabled; extrapolation keeps a regular grid perfectly flat.
+		auto ctrl = [&](int cx, int cy, float& ox, float& oy)
+		{
+			const int xIn = jlimit(0, cols, cx);
+			const int yIn = jlimit(0, rows, cy);
+			stored(xIn, yIn, ox, oy);
+
+			if (cx != xIn)
+			{
+				const int xOther = jlimit(0, cols, xIn + (cx < xIn ? 1 : -1));
+				float bx, by;
+				stored(xOther, yIn, bx, by);
+				ox = 2.0f * ox - bx;
+				oy = 2.0f * oy - by;
+			}
+			if (cy != yIn)
+			{
+				const int yOther = jlimit(0, rows, yIn + (cy < yIn ? 1 : -1));
+				float nx, ny;
+				stored(xIn, yOther, nx, ny);
+				if (cx != xIn)
+				{
+					const int xOther = jlimit(0, cols, xIn + (cx < xIn ? 1 : -1));
+					float bx, by;
+					stored(xOther, yOther, bx, by);
+					nx = 2.0f * nx - bx;
+					ny = 2.0f * ny - by;
+				}
+				ox = 2.0f * ox - nx;
+				oy = 2.0f * oy - ny;
+			}
 		};
 
 		float px[4][4], py[4][4];
