@@ -74,6 +74,7 @@ public:
 	void setPlaySpeed(float speed) override;
 	float getPlaySpeed() const override;
 	void setVolume(float volume) override;
+	void applyVolumeToMpv();
 	float getVolume() const override;
 	void setLoop(bool loop) override;
 	bool getLoop() const override;

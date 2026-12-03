@@ -718,10 +718,17 @@ void MPVPlayer::setVolume(float volume)
 	if (std::fabs(volume - currentVolume) < 0.0005f && mpv != nullptr)
 		return;
 	currentVolume = volume;
+	applyVolumeToMpv();
+}
+
+void MPVPlayer::applyVolumeToMpv()
+{
 	if (mpv == nullptr) return;
 	// Async + member storage: a sync set_property here raced the GL render
 	// thread (libmpv lock) while fades updated volume every sync tick.
-	pendingVolumePercent = (double) volume * 100.0;
+	// Always push — backend switches (null↔CoreAudio/PCM) can leave mpv at 0
+	// while currentVolume is unchanged, so setVolume()'s early-out must not skip.
+	pendingVolumePercent = (double) currentVolume * 100.0;
 	mpv_set_property_async(mpv, 0, "volume", MPV_FORMAT_DOUBLE, &pendingVolumePercent);
 }
 
@@ -857,7 +864,7 @@ void MPVPlayer::refreshAudioBackend()
 			else
 				NLOG("MPV Player", "audio backend: CoreAudio + stream-silence (Sound Card, no NDI)");
 			usingCoreAudio = true;
-			setVolume(currentVolume);
+			applyVolumeToMpv();
 		}
 		return;
 	}
@@ -875,8 +882,9 @@ void MPVPlayer::refreshAudioBackend()
 		}
 		usingCoreAudio = false;
 		usingAudioPipe = false;
-		double vol = 0;
-		mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol);
+		// ao=null is enough — do not force mpv volume to 0. That left volume
+		// stuck silent after Sound Card was added because setVolume() early-outs
+		// when currentVolume is unchanged.
 		return;
 	}
 #endif
@@ -911,7 +919,7 @@ void MPVPlayer::refreshAudioBackend()
 			<< (targetAudioModule != nullptr ? " + Sound Card graph" : ""));
 		usingAudioPipe = true;
 		pipeStagingReset.store(true, std::memory_order_release);
-		setVolume(currentVolume);
+		applyVolumeToMpv();
 	}
 
 	if (targetAudioModule != nullptr && (fileInfo.fileLoaded || fileInfo.numChannels > 0))
