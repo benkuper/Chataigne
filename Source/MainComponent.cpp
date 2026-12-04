@@ -40,6 +40,7 @@ public:
 		Rectangle<int> tools = getLocalBounds().reduced(2).removeFromBottom(24);
 		tools.removeFromLeft(loopUI->getRight() + 2 - tools.getX());
 		recordUI->setBounds(tools.removeFromLeft(30).withSizeKeepingCentre(16, 16));
+		followUI->setBounds(tools.removeFromLeft(30).reduced(4));
 		snapUI->setBounds(tools.removeFromLeft(30).reduced(4));
 		totalTimeLabel.setBounds(tools.removeFromRight(100));
 	}
