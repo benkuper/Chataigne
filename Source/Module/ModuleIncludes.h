@@ -23,6 +23,7 @@
 #include "Community/CommunityModuleInfo.h"
 #include "Community/CommunityModuleManager.h"
 #include "Community/ui/CommunityModuleInfoEditor.h"
+#include "Community/ui/CommunityModuleManagerEditor.h"
 
 #include "Routing/ModuleRouterValue.h"
 #include "Routing/ModuleRouter.h"
