@@ -42,6 +42,7 @@
 #include "Community/CommunityModuleInfo.cpp"
 #include "Community/CommunityModuleManager.cpp"
 #include "Community/ui/CommunityModuleInfoEditor.cpp"
+#include "Community/ui/CommunityModuleManagerEditor.cpp"
 
 #include "Routing/ModuleRouter.cpp"
 #include "Routing/ModuleRouterController.cpp"

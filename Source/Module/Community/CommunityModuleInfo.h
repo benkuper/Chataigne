@@ -38,7 +38,10 @@ public:
 	void installModule();
 	File getDownloadFilePath();
 
-	void updateLocalData();
+	/** Numeric dotted-version compare: <0 if a<b, 0 if equal, >0 if a>b. */
+	static int compareVersions(const String& a, const String& b);
+
+	void updateLocalData(bool silent = false);
 
 	void onContainerTriggerTriggered(Trigger* t) override;
 

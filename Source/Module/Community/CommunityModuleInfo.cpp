@@ -61,12 +61,57 @@ File CommunityModuleInfo::getDownloadFilePath()
 	return tmpFolder.getChildFile(File::createLegalFileName(niceName) + ".zip");
 }
 
-void CommunityModuleInfo::updateLocalData()
+int CommunityModuleInfo::compareVersions(const String& a, const String& b)
 {
-	var localData = ModuleManager::getInstance()->factory->getCustomModuleInfo(niceName);
+	auto split = [](String v)
+	{
+		v = v.trim();
+		if (v.startsWithChar('v') || v.startsWithChar('V'))
+			v = v.substring(1);
+
+		StringArray parts;
+		parts.addTokens(v, ".-_ ", "");
+		parts.removeEmptyStrings();
+		return parts;
+	};
+
+	StringArray pa = split(a);
+	StringArray pb = split(b);
+	const int n = jmax(pa.size(), pb.size());
+
+	for (int i = 0; i < n; ++i)
+	{
+		const String sa = i < pa.size() ? pa[i] : "0";
+		const String sb = i < pb.size() ? pb[i] : "0";
+		const bool na = sa.containsOnly("0123456789");
+		const bool nb = sb.containsOnly("0123456789");
+
+		if (na && nb)
+		{
+			const int ia = sa.getIntValue();
+			const int ib = sb.getIntValue();
+			if (ia != ib) return ia - ib;
+		}
+		else
+		{
+			const int c = sa.compareNatural(sb);
+			if (c != 0) return c;
+		}
+	}
+
+	return 0;
+}
+
+void CommunityModuleInfo::updateLocalData(bool silent)
+{
+	ModuleManager* mm = ModuleManager::getInstanceWithoutCreating();
+	if (mm == nullptr || mm->factory == nullptr)
+		return;
+
+	var localData = mm->factory->getCustomModuleInfo(niceName);
 
 	localVersion = localData.getProperty("version", "Unknown");
-	localModuleFolder = ModuleManager::getInstance()->factory->getFolderForCustomModule(niceName);
+	localModuleFolder = mm->factory->getFolderForCustomModule(niceName);
 
 	if (localData.isVoid())
 	{
@@ -74,24 +119,19 @@ void CommunityModuleInfo::updateLocalData()
 	}
 	else
 	{
-		if (onlineVersion > localVersion)
-		{
+		const int cmp = compareVersions(onlineVersion, localVersion);
+		if (cmp > 0)
 			status = NEW_VERSION_AVAILABLE;
-		}
-		else if (onlineVersion == localVersion)
-		{
+		else if (cmp == 0)
 			status = UP_TO_DATE;
-		}
 		else
-		{
 			status = INSTALLED;
-		}
 
-		ModuleManager::getInstance()->factory->setModuleNewVersionAvailable(niceName, status == NEW_VERSION_AVAILABLE);
+		mm->factory->setModuleNewVersionAvailable(niceName, status == NEW_VERSION_AVAILABLE);
 	}
 
-	installTriger->setEnabled(status != UP_TO_DATE);
-	isLocal->setValue(status != NOT_INSTALLED);
+	installTriger->setEnabled(status == NOT_INSTALLED || status == NEW_VERSION_AVAILABLE, silent);
+	isLocal->setValue(status != NOT_INSTALLED, silent);
 }
 
 void CommunityModuleInfo::onContainerTriggerTriggered(Trigger* t)
