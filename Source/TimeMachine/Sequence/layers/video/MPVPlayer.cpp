@@ -490,13 +490,19 @@ void MPVPlayer::loadFile()
 	const double start = jmax(0.0, pendingLoadStart);
 	lastTimePos.store(-1.0, std::memory_order_relaxed);
 	lastSeekTarget.store(-1.0, std::memory_order_relaxed);
-	pendingLoadStartOpt = "start=" + String(start, 6);
+
+	// Apply the in-point as a property, then loadfile without option args.
+	// mpv 0.38+ changed loadfile to <url> <flags> <index> <options>; passing
+	// "start=..." as the 4th argument makes newer libmpv treat it as the playlist
+	// index ("must be an integer") so FILE_LOADED never arrives. Setting `start`
+	// as a property works on both old and new libmpv.
+	pendingLoadStartOpt = String(start, 6);
+	mpv_set_property_string(mpv, "start", pendingLoadStartOpt.toRawUTF8());
 
 	const char* cmd[] = {
 		"loadfile",
 		filePath.toRawUTF8(),
 		"replace",
-		pendingLoadStartOpt.toRawUTF8(),
 		nullptr
 	};
 	shutdownRequested = false;

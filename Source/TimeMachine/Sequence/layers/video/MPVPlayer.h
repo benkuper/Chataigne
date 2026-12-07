@@ -60,7 +60,7 @@ public:
 	String filePath;
 	// Media in-point for the next/current loadfile (trimmed snippet start).
 	double pendingLoadStart = 0.0;
-	// Kept alive for the async loadfile options pointer.
+	// Kept alive while issuing the async start property / loadfile.
 	String pendingLoadStartOpt;
 
 	mpv_handle* mpv = nullptr;
