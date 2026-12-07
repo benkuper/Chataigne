@@ -428,20 +428,13 @@ void MPVPlayer::setupMPV()
 		double sampleRate = am != nullptr && am->currentSampleRate > 0 ? (double)am->currentSampleRate : 48000.0;
 		pcmSampleRate.store((int)sampleRate, std::memory_order_relaxed);
 
-#if JUCE_MAC
+		// Start silent on every platform. Windows used to open ao=pcm here, but
+		// that can block the mpv core on the named-pipe open and then FILE_LOADED
+		// never arrives (blank composition, endless reload). PCM is enabled later
+		// from refreshAudioBackend() once the file has loaded / NDI needs it.
 		setOption("ao", "null");
 		usingCoreAudio = false;
 		usingAudioPipe = false;
-#else
-		setOption("audio-samplerate", String((int)sampleRate).toRawUTF8());
-		setOption("audio-format", "float");
-		setOption("audio-channels", "stereo");
-		usingAudioPipe = true;
-		usingCoreAudio = false;
-		setOption("ao", "pcm");
-		setOption("ao-pcm-waveheader", "no");
-		setOption("ao-pcm-file", uniquePipePath.toRawUTF8());
-#endif
 	}
 
 	int result = mpv_initialize(mpv);
@@ -451,6 +444,11 @@ void MPVPlayer::setupMPV()
 		NLOGERROR("MPV Player", "could not initialize mpv context : " << result << " (" << mpv_error_string(result) << ")");
 		return;
 	}
+
+#if JUCE_WINDOWS
+	// Surface ao/demux/vo failures into mpv-windows.log on machines without Inspector.
+	mpv_request_log_messages(mpv, "warn");
+#endif
 
 	mpv_observe_property(mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
 	mpv_observe_property(mpv, 0, "pause", MPV_FORMAT_FLAG);
@@ -942,6 +940,7 @@ void MPVPlayer::refreshAudioBackend()
 	const bool soundCardLive = targetAudioModule != nullptr
 		&& !targetAudioModule->isBeingDestroyed
 		&& targetAudioModule->enabled->boolValue();
+	const bool fileReadyForPcm = audioBackendReadyForFile || fileInfo.fileLoaded;
 #if JUCE_MAC
 	// macOS local Sound Card → CoreAudio after the file is loaded. NDI still
 	// needs the PCM pipe. Stay on null until then (opening CoreAudio before
@@ -949,9 +948,10 @@ void MPVPlayer::refreshAudioBackend()
 	const bool wantCoreAudio = !needNdiPipe && soundCardLive;
 	const bool wantSilent = !needNdiPipe && !soundCardLive;
 #else
+	// Windows has no CoreAudio path. Keep ao=null until FILE_LOADED — opening
+	// ao=pcm too early blocks the core on the named pipe and prevents load.
 	const bool wantCoreAudio = false;
-	const bool wantSilent = false;
-	juce::ignoreUnused(wantSilent);
+	const bool wantSilent = !fileReadyForPcm || (!needNdiPipe && !soundCardLive);
 #endif
 
 	if (wantCoreAudio)
@@ -983,7 +983,6 @@ void MPVPlayer::refreshAudioBackend()
 		return;
 	}
 
-#if JUCE_MAC
 	if (wantSilent)
 	{
 		tearDownAudioGraph();
@@ -992,7 +991,9 @@ void MPVPlayer::refreshAudioBackend()
 		{
 			mpv_set_property_string(mpv, "audio-stream-silence", "no");
 			mpv_set_property_string(mpv, "ao", "null");
-			NLOG("MPV Player", "audio backend: null (no Sound Card, no NDI)");
+			logMpvWindows(!fileReadyForPcm
+				? "audio backend: null (waiting for FILE_LOADED before PCM)"
+				: "audio backend: null (no Sound Card, no NDI)");
 		}
 		usingCoreAudio = false;
 		usingAudioPipe = false;
@@ -1001,7 +1002,6 @@ void MPVPlayer::refreshAudioBackend()
 		// when currentVolume is unchanged.
 		return;
 	}
-#endif
 
 	// FIFO reader must exist before ao=pcm — otherwise mpv's open() blocks the
 	// calling (UI) thread when switching from CoreAudio for NDI.
@@ -1205,6 +1205,7 @@ void MPVPlayer::pullEvents()
 		{
 		case MPV_EVENT_START_FILE:
 			playbackActive = true;
+			logMpvWindows("START_FILE '" + filePath + "'");
 			break;
 
 		case MPV_EVENT_FILE_LOADED:
@@ -1336,11 +1337,19 @@ void MPVPlayer::pullEvents()
 		case MPV_EVENT_LOG_MESSAGE:
 		{
 			auto* logMessage = static_cast<mpv_event_log_message*>(e->data);
-			if (logMessage != nullptr && logMessage->level != nullptr
-				&& (std::strcmp(logMessage->level, "error") == 0
-					|| std::strcmp(logMessage->level, "fatal") == 0))
+			if (logMessage != nullptr && logMessage->level != nullptr && logMessage->text != nullptr)
 			{
-				NLOGERROR("MPV Player", String(logMessage->prefix) << " : " << String(logMessage->text));
+				const String line = String(logMessage->prefix != nullptr ? logMessage->prefix : "mpv")
+					+ " [" + String(logMessage->level) + "] "
+					+ String(logMessage->text).trimEnd();
+#if JUCE_WINDOWS
+				logMpvWindows(line);
+#endif
+				if (std::strcmp(logMessage->level, "error") == 0
+					|| std::strcmp(logMessage->level, "fatal") == 0)
+				{
+					NLOGERROR("MPV Player", line);
+				}
 			}
 		}
 		break;
