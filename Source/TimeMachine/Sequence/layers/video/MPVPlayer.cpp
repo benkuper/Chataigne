@@ -148,29 +148,8 @@ private:
 };
 
 // ==============================================================================
-// HELPER: Windows OpenGL Loading / diagnostics
+// HELPER: Windows OpenGL Loading
 // ==============================================================================
-#if JUCE_WINDOWS
-static CriticalSection mpvWindowsLogLock;
-
-static void logMpvWindows(const String& message)
-{
-	const ScopedLock lock(mpvWindowsLogLock);
-	const File logFile = File::getSpecialLocation(File::userDocumentsDirectory)
-		.getChildFile("Chataigne")
-		.getChildFile("mpv-windows.log");
-	logFile.getParentDirectory().createDirectory();
-	logFile.appendText(Time::getCurrentTime().toString(true, true, true, true)
-		+ "  " + message + "\n");
-	NLOG("MPV Player", message);
-}
-#else
-static void logMpvWindows(const String& message)
-{
-	NLOG("MPV Player", message);
-}
-#endif
-
 void* get_gl_proc_address(void* /*ctx*/, const char* name)
 {
 #if JUCE_WINDOWS
@@ -445,11 +424,6 @@ void MPVPlayer::setupMPV()
 		return;
 	}
 
-#if JUCE_WINDOWS
-	// Surface ao/demux/vo failures into mpv-windows.log on machines without Inspector.
-	mpv_request_log_messages(mpv, "warn");
-#endif
-
 	mpv_observe_property(mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
 	mpv_observe_property(mpv, 0, "pause", MPV_FORMAT_FLAG);
 	mpv_observe_property(mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
@@ -467,8 +441,7 @@ void MPVPlayer::loadFile()
 	// Composition Video). Probe mode uses vo=null and can load headlessly.
 	if (playerMode == Mode::Playback && mpv_gl == nullptr)
 	{
-		logMpvWindows("Deferring loadfile until GL is ready : '" + filePath
-			+ "' (waiting for composition OpenGL frame to create mpv render context)");
+		NLOG("MPV Player", "Deferring loadfile until GL is ready : '" << filePath << "'");
 		return;
 	}
 
@@ -514,7 +487,7 @@ void MPVPlayer::loadFile()
 	// entry (e.g. play from 0 into a clip that starts later) hitching video/audio
 	// for a couple of seconds while the device reopened.
 	pipeStagingReset.store(true, std::memory_order_release);
-	logMpvWindows("loadfile '" + filePath + "' start=" + String(start));
+	NLOG("MPV Player", "loadfile '" << filePath << "' start=" << start);
 	mpv_command_async(mpv, 0, cmd);
 }
 
@@ -522,7 +495,7 @@ void MPVPlayer::setupGL()
 {
 	if (mpv == nullptr)
 	{
-		logMpvWindows("setupGL called without an mpv context");
+		NLOGERROR("MPV Player", "setupGL called without an mpv context");
 		return;
 	}
 
@@ -532,7 +505,7 @@ void MPVPlayer::setupGL()
 #if JUCE_WINDOWS
 	if (!OpenGLHelpers::isContextActive())
 	{
-		logMpvWindows("setupGL skipped : no active OpenGL context");
+		NLOGWARNING("MPV Player", "setupGL skipped : no active OpenGL context");
 		return;
 	}
 #endif
@@ -553,12 +526,9 @@ void MPVPlayer::setupGL()
 	if (result != MPV_ERROR_SUCCESS)
 	{
 		mpv_gl = nullptr;
-		logMpvWindows("failed to initialize mpv GL context : " + String(result)
-			+ " (" + String(mpv_error_string(result)) + ")");
+		NLOGERROR("MPV Player", "failed to initialize mpv GL context : " << result << " (" << mpv_error_string(result) << ")");
 		return;
 	}
-
-	logMpvWindows("mpv GL render context ready");
 
 	mpv_render_context_set_update_callback(mpv_gl, mpv_update, this);
 	mpv_render_context_update(mpv_gl);
@@ -649,9 +619,9 @@ bool MPVPlayer::load(const String& path, double startTime)
 
 	filePath = path;
 
-	logMpvWindows("load '" + path + "' start=" + String(pendingLoadStart)
-		+ " (gl ready : " + String(mpv_gl != nullptr ? "yes" : "no")
-		+ ", mode : " + String(playerMode == Mode::Probe ? "probe" : "playback") + ")");
+	NLOG("MPV Player", "load '" << path << "' start=" << pendingLoadStart
+		<< " (gl ready : " << (mpv_gl != nullptr ? "yes" : "no")
+		<< ", mode : " << (playerMode == Mode::Probe ? "probe" : "playback") << ")");
 
 	// Probe: load immediately (vo=null). Playback: loadFile() no-ops until setupGL().
 	loadFile();
@@ -997,9 +967,7 @@ void MPVPlayer::refreshAudioBackend()
 		{
 			mpv_set_property_string(mpv, "audio-stream-silence", "no");
 			mpv_set_property_string(mpv, "ao", "null");
-			logMpvWindows(!fileReadyForPcm
-				? "audio backend: null (waiting for FILE_LOADED before PCM)"
-				: "audio backend: null (no Sound Card, no NDI)");
+			NLOG("MPV Player", "audio backend: null (no Sound Card, no NDI)");
 		}
 		usingCoreAudio = false;
 		usingAudioPipe = false;
@@ -1211,7 +1179,6 @@ void MPVPlayer::pullEvents()
 		{
 		case MPV_EVENT_START_FILE:
 			playbackActive = true;
-			logMpvWindows("START_FILE '" + filePath + "'");
 			break;
 
 		case MPV_EVENT_FILE_LOADED:
@@ -1221,7 +1188,7 @@ void MPVPlayer::pullEvents()
 			if (audioBackendReadyForFile)
 				break;
 
-			logMpvWindows("FILE_LOADED '" + filePath + "'");
+			NLOG("MPV Player", "FILE_LOADED '" << filePath << "'");
 			fileInfo.fileLoaded = false;
 			pendingFileInfoMask = kMaskAll;
 			mpv_get_property_async(mpv, kReqDuration, "duration", MPV_FORMAT_DOUBLE);
@@ -1278,10 +1245,10 @@ void MPVPlayer::pullEvents()
 
 			if (pendingFileInfoMask == 0 && !fileInfo.fileLoaded)
 			{
-				logMpvWindows("file info : duration=" + String(fileInfo.duration)
-					+ " " + String(fileInfo.width) + "x" + String(fileInfo.height)
-					+ " channels=" + String(fileInfo.numChannels)
-					+ (playerMode == Mode::Probe ? " (probe)" : ""));
+				NLOG("MPV Player", "file info : duration=" << fileInfo.duration
+							<< " " << fileInfo.width << "x" << fileInfo.height
+							<< " channels=" << fileInfo.numChannels
+							<< (playerMode == Mode::Probe ? " (probe)" : ""));
 				fileInfo.fileLoaded = true;
 				// Open CoreAudio once per load (null→coreaudio). Guard against
 				// ao changes re-firing FILE_LOADED and looping forever.
@@ -1314,8 +1281,8 @@ void MPVPlayer::pullEvents()
 		case MPV_EVENT_END_FILE:
 		{
 			auto* endFile = static_cast<mpv_event_end_file*>(e->data);
-			logMpvWindows("END_FILE reason=" + String(endFile != nullptr ? (int)endFile->reason : -1)
-				+ " error=" + String(endFile != nullptr ? mpv_error_string(endFile->error) : "?"));
+			NLOG("MPV Player", "END_FILE reason=" << (endFile != nullptr ? (int)endFile->reason : -1)
+					  << " error=" << (endFile != nullptr ? mpv_error_string(endFile->error) : "?"));
 			playbackActive = false;
 			if (shutdownRequested.load() && shutdownCommandComplete.load())
 				shutdownComplete = true;
@@ -1343,19 +1310,11 @@ void MPVPlayer::pullEvents()
 		case MPV_EVENT_LOG_MESSAGE:
 		{
 			auto* logMessage = static_cast<mpv_event_log_message*>(e->data);
-			if (logMessage != nullptr && logMessage->level != nullptr && logMessage->text != nullptr)
+			if (logMessage != nullptr && logMessage->level != nullptr
+				&& (std::strcmp(logMessage->level, "error") == 0
+					|| std::strcmp(logMessage->level, "fatal") == 0))
 			{
-				const String line = String(logMessage->prefix != nullptr ? logMessage->prefix : "mpv")
-					+ " [" + String(logMessage->level) + "] "
-					+ String(logMessage->text).trimEnd();
-#if JUCE_WINDOWS
-				logMpvWindows(line);
-#endif
-				if (std::strcmp(logMessage->level, "error") == 0
-					|| std::strcmp(logMessage->level, "fatal") == 0)
-				{
-					NLOGERROR("MPV Player", line);
-				}
+				NLOGERROR("MPV Player", String(logMessage->prefix) << " : " << String(logMessage->text));
 			}
 		}
 		break;
