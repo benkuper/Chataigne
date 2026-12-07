@@ -150,18 +150,37 @@ private:
 // ==============================================================================
 // HELPER: Windows OpenGL Loading
 // ==============================================================================
-void* get_gl_proc_address(void* ctx, const char* name) {
-
+void* get_gl_proc_address(void* /*ctx*/, const char* name)
+{
 #if JUCE_WINDOWS
-	static HMODULE glModule = GetModuleHandleA("opengl32.dll");
+	// Prefer the active JUCE context's WGL loader. Looking up only via
+	// GetModuleHandle("opengl32") misses many extension entry points and can
+	// leave mpv_render_context_create unable to initialise on Windows.
+	if (OpenGLHelpers::isContextActive())
+	{
+		if (void* p = OpenGLHelpers::getExtensionFunction(name))
+			return p;
+	}
+
+	static HMODULE glModule = []() -> HMODULE
+	{
+		if (HMODULE existing = GetModuleHandleA("opengl32.dll"))
+			return existing;
+		return LoadLibraryA("opengl32.dll");
+	}();
+
 	using wglProc = void* (__stdcall*)(const char*);
-	static wglProc wgl_get_proc_address = (wglProc)GetProcAddress(glModule, "wglGetProcAddress");
+	static wglProc wgl_get_proc_address = glModule != nullptr
+		? (wglProc) GetProcAddress(glModule, "wglGetProcAddress")
+		: nullptr;
 
 	void* p = nullptr;
-	if (wgl_get_proc_address) p = wgl_get_proc_address(name);
-	if (p == nullptr || p == (void*)0x1 || p == (void*)0x2 || p == (void*)0x3 || p == (void*)-1) {
-		p = (void*)GetProcAddress(glModule, name);
-	}
+	if (wgl_get_proc_address != nullptr)
+		p = wgl_get_proc_address(name);
+
+	if (p == nullptr || p == (void*) 0x1 || p == (void*) 0x2 || p == (void*) 0x3 || p == (void*) -1)
+		p = glModule != nullptr ? (void*) GetProcAddress(glModule, name) : nullptr;
+
 	return p;
 #else
 	// OpenGL symbols are provided by the active JUCE context on macOS/Linux.
@@ -366,7 +385,14 @@ void MPVPlayer::setupMPV()
 		if (mpv_set_option_string(mpv, "background", "none") < 0)
 			setOption("background", "0/0/0/0"); // mpv before 0.38 uses a color value.
 
+		// Windows + vo=libmpv into a JUCE FBO: auto-safe often picks d3d11va and
+		// then fails to interop into OpenGL, which leaves a blank composition while
+		// the test card (pure GL) still works. Force software decode there.
+#if JUCE_WINDOWS
+		mpv_set_option_string(mpv, "hwdec", "no");
+#else
 		mpv_set_option_string(mpv, "hwdec", "auto-safe");
+#endif
 		mpv_set_option_string(mpv, "gpu-api", "opengl");
 
 		setOption("vd-lavc-dr", "no");
@@ -381,20 +407,13 @@ void MPVPlayer::setupMPV()
 		double sampleRate = am != nullptr && am->currentSampleRate > 0 ? (double)am->currentSampleRate : 48000.0;
 		pcmSampleRate.store((int)sampleRate, std::memory_order_relaxed);
 
-#if JUCE_MAC
+		// Start silent on every platform. Windows used to open ao=pcm here, but
+		// that can block the mpv core on the named-pipe open and then FILE_LOADED
+		// never arrives (blank composition, endless reload). PCM is enabled later
+		// from refreshAudioBackend() once the file has loaded / NDI needs it.
 		setOption("ao", "null");
 		usingCoreAudio = false;
 		usingAudioPipe = false;
-#else
-		setOption("audio-samplerate", String((int)sampleRate).toRawUTF8());
-		setOption("audio-format", "float");
-		setOption("audio-channels", "stereo");
-		usingAudioPipe = true;
-		usingCoreAudio = false;
-		setOption("ao", "pcm");
-		setOption("ao-pcm-waveheader", "no");
-		setOption("ao-pcm-file", uniquePipePath.toRawUTF8());
-#endif
 	}
 
 	int result = mpv_initialize(mpv);
@@ -444,13 +463,19 @@ void MPVPlayer::loadFile()
 	const double start = jmax(0.0, pendingLoadStart);
 	lastTimePos.store(-1.0, std::memory_order_relaxed);
 	lastSeekTarget.store(-1.0, std::memory_order_relaxed);
-	pendingLoadStartOpt = "start=" + String(start, 6);
+
+	// Apply the in-point as a property, then loadfile without option args.
+	// mpv 0.38+ changed loadfile to <url> <flags> <index> <options>; passing
+	// "start=..." as the 4th argument makes newer libmpv treat it as the playlist
+	// index ("must be an integer") so FILE_LOADED never arrives. Setting `start`
+	// as a property works on both old and new libmpv.
+	pendingLoadStartOpt = String(start, 6);
+	mpv_set_property_string(mpv, "start", pendingLoadStartOpt.toRawUTF8());
 
 	const char* cmd[] = {
 		"loadfile",
 		filePath.toRawUTF8(),
 		"replace",
-		pendingLoadStartOpt.toRawUTF8(),
 		nullptr
 	};
 	shutdownRequested = false;
@@ -468,10 +493,31 @@ void MPVPlayer::loadFile()
 
 void MPVPlayer::setupGL()
 {
+	if (mpv == nullptr)
+	{
+		NLOGERROR("MPV Player", "setupGL called without an mpv context");
+		return;
+	}
+
+	if (mpv_gl != nullptr)
+		return;
+
+#if JUCE_WINDOWS
+	if (!OpenGLHelpers::isContextActive())
+	{
+		NLOGWARNING("MPV Player", "setupGL skipped : no active OpenGL context");
+		return;
+	}
+#endif
+
 	mpv_opengl_init_params gl_init_params[1] = { get_gl_proc_address, nullptr };
+	int advancedControl = 1;
 	mpv_render_param params[]{
 		{MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
 		{MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl_init_params},
+		// Must be set at create time; advanced-control then requires update()
+		// on every holder frame, even before FILE_LOADED, or the core can stall.
+		{MPV_RENDER_PARAM_ADVANCED_CONTROL, &advancedControl},
 		{MPV_RENDER_PARAM_INVALID, nullptr}
 	};
 
@@ -479,22 +525,29 @@ void MPVPlayer::setupGL()
 
 	if (result != MPV_ERROR_SUCCESS)
 	{
+		mpv_gl = nullptr;
 		NLOGERROR("MPV Player", "failed to initialize mpv GL context : " << result << " (" << mpv_error_string(result) << ")");
 		return;
 	}
 
 	mpv_render_context_set_update_callback(mpv_gl, mpv_update, this);
-
-	// Needed for FLIP_Y / correct frame pacing with the render API.
-	{
-		int advancedControl = 1;
-		mpv_render_param advancedParam{ MPV_RENDER_PARAM_ADVANCED_CONTROL, &advancedControl };
-		mpv_render_context_set_parameter(mpv_gl, advancedParam);
-	}
+	mpv_render_context_update(mpv_gl);
 
 	// Playback engines defer loadfile until this point (render context ready).
 	if (!fileInfo.fileLoaded && filePath.isNotEmpty())
 		loadFile();
+}
+
+void MPVPlayer::tickGL()
+{
+	if (mpv_gl == nullptr)
+	{
+		setupGL();
+		return;
+	}
+
+	// Keep advanced-control unblocked while loadfile / FILE_LOADED finish.
+	mpv_render_context_update(mpv_gl);
 }
 
 void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
@@ -505,13 +558,12 @@ void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
 		return;
 	}
 
-	if (!fileInfo.fileLoaded)
-	{
-		return;
-	}
-
-	// advanced-control requires update() on the render thread.
+	// advanced-control requires update() on the render thread, including while
+	// a deferred load is still waiting for FILE_LOADED / video size.
 	mpv_render_context_update(mpv_gl);
+
+	if (!fileInfo.fileLoaded)
+		return;
 
 	int frameBufferToPasstoMPV = static_cast<int>(frameBuffer.getFrameBufferID());
 	mpv_opengl_fbo mpfbo{
@@ -864,6 +916,7 @@ void MPVPlayer::refreshAudioBackend()
 	const bool soundCardLive = targetAudioModule != nullptr
 		&& !targetAudioModule->isBeingDestroyed
 		&& targetAudioModule->enabled->boolValue();
+	const bool fileReadyForPcm = audioBackendReadyForFile || fileInfo.fileLoaded;
 #if JUCE_MAC
 	// macOS local Sound Card → CoreAudio after the file is loaded. NDI still
 	// needs the PCM pipe. Stay on null until then (opening CoreAudio before
@@ -871,9 +924,10 @@ void MPVPlayer::refreshAudioBackend()
 	const bool wantCoreAudio = !needNdiPipe && soundCardLive;
 	const bool wantSilent = !needNdiPipe && !soundCardLive;
 #else
+	// Windows has no CoreAudio path. Keep ao=null until FILE_LOADED — opening
+	// ao=pcm too early blocks the core on the named pipe and prevents load.
 	const bool wantCoreAudio = false;
-	const bool wantSilent = false;
-	juce::ignoreUnused(wantSilent);
+	const bool wantSilent = !fileReadyForPcm || (!needNdiPipe && !soundCardLive);
 #endif
 
 	if (wantCoreAudio)
@@ -905,7 +959,6 @@ void MPVPlayer::refreshAudioBackend()
 		return;
 	}
 
-#if JUCE_MAC
 	if (wantSilent)
 	{
 		tearDownAudioGraph();
@@ -923,7 +976,6 @@ void MPVPlayer::refreshAudioBackend()
 		// when currentVolume is unchanged.
 		return;
 	}
-#endif
 
 	// FIFO reader must exist before ao=pcm — otherwise mpv's open() blocks the
 	// calling (UI) thread when switching from CoreAudio for NDI.

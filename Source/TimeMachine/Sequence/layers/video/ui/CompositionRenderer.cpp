@@ -13,6 +13,7 @@
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "CompositionRenderer.h"
 #include "../ChataigneVideoLayer.h"
+#include "../MPVPlayer.h"
 
 #include <map>
 #include <algorithm>
@@ -745,7 +746,16 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 		if (!engine->isGLInit())
 			engine->setupGL();
 
-		if (!engine->isGLInit() || !engine->isFileLoaded()) continue;
+		if (!engine->isGLInit()) continue;
+
+		// Keep advanced-control alive while loadfile completes; without this
+		// Windows can stay blank forever after "Deferring loadfile until GL is ready".
+		if (!engine->isFileLoaded())
+		{
+			if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+				mpv->tickGL();
+			continue;
+		}
 
 		const int w = engine->getVideoWidth();
 		const int h = engine->getVideoHeight();
@@ -1116,8 +1126,43 @@ namespace
 	juce::CriticalSection surfacesLock;
 }
 
+void CompositionRenderer::prepareDeferredPlayerGL()
+{
+	auto* sm = ChataigneSequenceManager::getInstanceWithoutCreating();
+	if (sm == nullptr) return;
+
+	auto trySetup = [](VideoPlayerEngine* engine)
+	{
+		if (engine == nullptr) return;
+		if (engine->getFilePath().isEmpty()) return;
+		if (!engine->isGLInit())
+			engine->setupGL();
+		// Pump mpv advanced-control even before FILE_LOADED, otherwise the
+		// decoder core can stall waiting for render_context_update.
+		if (engine->isGLInit() && !engine->isFileLoaded())
+			if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+				mpv->tickGL();
+	};
+
+	for (auto* seq : sm->items)
+	{
+		if (seq == nullptr || seq->layerManager == nullptr) continue;
+		for (auto* layer : seq->layerManager->items)
+		{
+			auto* video = dynamic_cast<VideoLayer*>(layer);
+			if (video == nullptr) continue;
+			trySetup(video->moviePlayer.get());
+			trySetup(video->overlapPlayer.get());
+		}
+	}
+}
+
 void CompositionRenderer::renderFrame()
 {
+	// Prefetch / insert can queue loadfile before the first GL frame. Create
+	// mpv render contexts here so deferred loads are not stuck forever.
+	prepareDeferredPlayerGL();
+
 	Array<Cue> cues;
 	{
 		const ScopedLock lock(activeCuesLock);

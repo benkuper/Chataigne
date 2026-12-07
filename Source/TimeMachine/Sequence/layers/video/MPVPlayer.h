@@ -60,7 +60,7 @@ public:
 	String filePath;
 	// Media in-point for the next/current loadfile (trimmed snippet start).
 	double pendingLoadStart = 0.0;
-	// Kept alive for the async loadfile options pointer.
+	// Kept alive while issuing the async start property / loadfile.
 	String pendingLoadStartOpt;
 
 	mpv_handle* mpv = nullptr;
@@ -95,6 +95,8 @@ public:
 	int getVideoHeight() const override;
 	int getNumChannels() const override;
 	void setupGL() override;
+	// Pump mpv_render_context_update before FILE_LOADED (advanced-control).
+	void tickGL();
 	void renderGL(juce::OpenGLFrameBuffer& frameBuffer) override;
 	bool isFileLoaded() const override { return fileInfo.fileLoaded; }
 	juce::String getFilePath() const override { return filePath; }
