@@ -1116,8 +1116,37 @@ namespace
 	juce::CriticalSection surfacesLock;
 }
 
+void CompositionRenderer::prepareDeferredPlayerGL()
+{
+	auto* sm = ChataigneSequenceManager::getInstanceWithoutCreating();
+	if (sm == nullptr) return;
+
+	auto trySetup = [](VideoPlayerEngine* engine)
+	{
+		if (engine == nullptr || engine->isGLInit()) return;
+		if (engine->getFilePath().isEmpty()) return;
+		engine->setupGL();
+	};
+
+	for (auto* seq : sm->items)
+	{
+		if (seq == nullptr || seq->layerManager == nullptr) continue;
+		for (auto* layer : seq->layerManager->items)
+		{
+			auto* video = dynamic_cast<VideoLayer*>(layer);
+			if (video == nullptr) continue;
+			trySetup(video->moviePlayer.get());
+			trySetup(video->overlapPlayer.get());
+		}
+	}
+}
+
 void CompositionRenderer::renderFrame()
 {
+	// Prefetch / insert can queue loadfile before the first GL frame. Create
+	// mpv render contexts here so deferred loads are not stuck forever.
+	prepareDeferredPlayerGL();
+
 	Array<Cue> cues;
 	{
 		const ScopedLock lock(activeCuesLock);

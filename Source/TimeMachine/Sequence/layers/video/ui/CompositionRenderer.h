@@ -122,6 +122,10 @@ namespace CompositionRenderer
 	void clearActiveCues();
 	void removePlayer(VideoPlayerEngine* player);
 
+	// Holder GL thread. Create mpv render contexts for any player that already
+	// has a file queued but was loaded before the first GL frame.
+	void prepareDeferredPlayerGL();
+
 	// Holder GL thread. Render the layers and all output surfaces from one snapshot.
 	void renderFrame();
 

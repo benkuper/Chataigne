@@ -150,18 +150,31 @@ private:
 // ==============================================================================
 // HELPER: Windows OpenGL Loading
 // ==============================================================================
-void* get_gl_proc_address(void* ctx, const char* name) {
-
+void* get_gl_proc_address(void* /*ctx*/, const char* name)
+{
 #if JUCE_WINDOWS
+	// Prefer the active JUCE context's WGL loader. Looking up only via
+	// GetModuleHandle("opengl32") misses many extension entry points and can
+	// leave mpv_render_context_create unable to initialise on Windows.
+	if (OpenGLHelpers::isContextActive())
+	{
+		if (void* p = OpenGLHelpers::getExtensionFunction(name))
+			return p;
+	}
+
 	static HMODULE glModule = GetModuleHandleA("opengl32.dll");
 	using wglProc = void* (__stdcall*)(const char*);
-	static wglProc wgl_get_proc_address = (wglProc)GetProcAddress(glModule, "wglGetProcAddress");
+	static wglProc wgl_get_proc_address = glModule != nullptr
+		? (wglProc) GetProcAddress(glModule, "wglGetProcAddress")
+		: nullptr;
 
 	void* p = nullptr;
-	if (wgl_get_proc_address) p = wgl_get_proc_address(name);
-	if (p == nullptr || p == (void*)0x1 || p == (void*)0x2 || p == (void*)0x3 || p == (void*)-1) {
-		p = (void*)GetProcAddress(glModule, name);
-	}
+	if (wgl_get_proc_address != nullptr)
+		p = wgl_get_proc_address(name);
+
+	if (p == nullptr || p == (void*) 0x1 || p == (void*) 0x2 || p == (void*) 0x3 || p == (void*) -1)
+		p = glModule != nullptr ? (void*) GetProcAddress(glModule, name) : nullptr;
+
 	return p;
 #else
 	// OpenGL symbols are provided by the active JUCE context on macOS/Linux.
@@ -422,7 +435,8 @@ void MPVPlayer::loadFile()
 	// Composition Video). Probe mode uses vo=null and can load headlessly.
 	if (playerMode == Mode::Playback && mpv_gl == nullptr)
 	{
-		NLOG("MPV Player", "Deferring loadfile until GL is ready : '" << filePath << "'");
+		NLOG("MPV Player", "Deferring loadfile until GL is ready : '" << filePath
+			<< "' (waiting for composition OpenGL frame to create mpv render context)");
 		return;
 	}
 
@@ -468,6 +482,23 @@ void MPVPlayer::loadFile()
 
 void MPVPlayer::setupGL()
 {
+	if (mpv == nullptr)
+	{
+		NLOGERROR("MPV Player", "setupGL called without an mpv context");
+		return;
+	}
+
+	if (mpv_gl != nullptr)
+		return;
+
+#if JUCE_WINDOWS
+	if (!OpenGLHelpers::isContextActive())
+	{
+		NLOGWARNING("MPV Player", "setupGL skipped : no active OpenGL context");
+		return;
+	}
+#endif
+
 	mpv_opengl_init_params gl_init_params[1] = { get_gl_proc_address, nullptr };
 	mpv_render_param params[]{
 		{MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
@@ -479,9 +510,12 @@ void MPVPlayer::setupGL()
 
 	if (result != MPV_ERROR_SUCCESS)
 	{
+		mpv_gl = nullptr;
 		NLOGERROR("MPV Player", "failed to initialize mpv GL context : " << result << " (" << mpv_error_string(result) << ")");
 		return;
 	}
+
+	NLOG("MPV Player", "mpv GL render context ready");
 
 	mpv_render_context_set_update_callback(mpv_gl, mpv_update, this);
 
