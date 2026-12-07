@@ -95,6 +95,8 @@ public:
 	int getVideoHeight() const override;
 	int getNumChannels() const override;
 	void setupGL() override;
+	// Pump mpv_render_context_update before FILE_LOADED (advanced-control).
+	void tickGL();
 	void renderGL(juce::OpenGLFrameBuffer& frameBuffer) override;
 	bool isFileLoaded() const override { return fileInfo.fileLoaded; }
 	juce::String getFilePath() const override { return filePath; }

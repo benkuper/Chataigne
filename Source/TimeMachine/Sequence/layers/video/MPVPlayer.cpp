@@ -148,8 +148,29 @@ private:
 };
 
 // ==============================================================================
-// HELPER: Windows OpenGL Loading
+// HELPER: Windows OpenGL Loading / diagnostics
 // ==============================================================================
+#if JUCE_WINDOWS
+static CriticalSection mpvWindowsLogLock;
+
+static void logMpvWindows(const String& message)
+{
+	const ScopedLock lock(mpvWindowsLogLock);
+	const File logFile = File::getSpecialLocation(File::userDocumentsDirectory)
+		.getChildFile("Chataigne")
+		.getChildFile("mpv-windows.log");
+	logFile.getParentDirectory().createDirectory();
+	logFile.appendText(Time::getCurrentTime().toString(true, true, true, true)
+		+ "  " + message + "\n");
+	NLOG("MPV Player", message);
+}
+#else
+static void logMpvWindows(const String& message)
+{
+	NLOG("MPV Player", message);
+}
+#endif
+
 void* get_gl_proc_address(void* /*ctx*/, const char* name)
 {
 #if JUCE_WINDOWS
@@ -162,7 +183,13 @@ void* get_gl_proc_address(void* /*ctx*/, const char* name)
 			return p;
 	}
 
-	static HMODULE glModule = GetModuleHandleA("opengl32.dll");
+	static HMODULE glModule = []() -> HMODULE
+	{
+		if (HMODULE existing = GetModuleHandleA("opengl32.dll"))
+			return existing;
+		return LoadLibraryA("opengl32.dll");
+	}();
+
 	using wglProc = void* (__stdcall*)(const char*);
 	static wglProc wgl_get_proc_address = glModule != nullptr
 		? (wglProc) GetProcAddress(glModule, "wglGetProcAddress")
@@ -379,7 +406,14 @@ void MPVPlayer::setupMPV()
 		if (mpv_set_option_string(mpv, "background", "none") < 0)
 			setOption("background", "0/0/0/0"); // mpv before 0.38 uses a color value.
 
+		// Windows + vo=libmpv into a JUCE FBO: auto-safe often picks d3d11va and
+		// then fails to interop into OpenGL, which leaves a blank composition while
+		// the test card (pure GL) still works. Force software decode there.
+#if JUCE_WINDOWS
+		mpv_set_option_string(mpv, "hwdec", "no");
+#else
 		mpv_set_option_string(mpv, "hwdec", "auto-safe");
+#endif
 		mpv_set_option_string(mpv, "gpu-api", "opengl");
 
 		setOption("vd-lavc-dr", "no");
@@ -435,8 +469,8 @@ void MPVPlayer::loadFile()
 	// Composition Video). Probe mode uses vo=null and can load headlessly.
 	if (playerMode == Mode::Playback && mpv_gl == nullptr)
 	{
-		NLOG("MPV Player", "Deferring loadfile until GL is ready : '" << filePath
-			<< "' (waiting for composition OpenGL frame to create mpv render context)");
+		logMpvWindows("Deferring loadfile until GL is ready : '" + filePath
+			+ "' (waiting for composition OpenGL frame to create mpv render context)");
 		return;
 	}
 
@@ -476,7 +510,7 @@ void MPVPlayer::loadFile()
 	// entry (e.g. play from 0 into a clip that starts later) hitching video/audio
 	// for a couple of seconds while the device reopened.
 	pipeStagingReset.store(true, std::memory_order_release);
-	NLOG("MPV Player", "loadfile '" << filePath << "' start=" << start);
+	logMpvWindows("loadfile '" + filePath + "' start=" + String(start));
 	mpv_command_async(mpv, 0, cmd);
 }
 
@@ -484,7 +518,7 @@ void MPVPlayer::setupGL()
 {
 	if (mpv == nullptr)
 	{
-		NLOGERROR("MPV Player", "setupGL called without an mpv context");
+		logMpvWindows("setupGL called without an mpv context");
 		return;
 	}
 
@@ -494,15 +528,19 @@ void MPVPlayer::setupGL()
 #if JUCE_WINDOWS
 	if (!OpenGLHelpers::isContextActive())
 	{
-		NLOGWARNING("MPV Player", "setupGL skipped : no active OpenGL context");
+		logMpvWindows("setupGL skipped : no active OpenGL context");
 		return;
 	}
 #endif
 
 	mpv_opengl_init_params gl_init_params[1] = { get_gl_proc_address, nullptr };
+	int advancedControl = 1;
 	mpv_render_param params[]{
 		{MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
 		{MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl_init_params},
+		// Must be set at create time; advanced-control then requires update()
+		// on every holder frame, even before FILE_LOADED, or the core can stall.
+		{MPV_RENDER_PARAM_ADVANCED_CONTROL, &advancedControl},
 		{MPV_RENDER_PARAM_INVALID, nullptr}
 	};
 
@@ -511,24 +549,31 @@ void MPVPlayer::setupGL()
 	if (result != MPV_ERROR_SUCCESS)
 	{
 		mpv_gl = nullptr;
-		NLOGERROR("MPV Player", "failed to initialize mpv GL context : " << result << " (" << mpv_error_string(result) << ")");
+		logMpvWindows("failed to initialize mpv GL context : " + String(result)
+			+ " (" + String(mpv_error_string(result)) + ")");
 		return;
 	}
 
-	NLOG("MPV Player", "mpv GL render context ready");
+	logMpvWindows("mpv GL render context ready");
 
 	mpv_render_context_set_update_callback(mpv_gl, mpv_update, this);
-
-	// Needed for FLIP_Y / correct frame pacing with the render API.
-	{
-		int advancedControl = 1;
-		mpv_render_param advancedParam{ MPV_RENDER_PARAM_ADVANCED_CONTROL, &advancedControl };
-		mpv_render_context_set_parameter(mpv_gl, advancedParam);
-	}
+	mpv_render_context_update(mpv_gl);
 
 	// Playback engines defer loadfile until this point (render context ready).
 	if (!fileInfo.fileLoaded && filePath.isNotEmpty())
 		loadFile();
+}
+
+void MPVPlayer::tickGL()
+{
+	if (mpv_gl == nullptr)
+	{
+		setupGL();
+		return;
+	}
+
+	// Keep advanced-control unblocked while loadfile / FILE_LOADED finish.
+	mpv_render_context_update(mpv_gl);
 }
 
 void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
@@ -539,13 +584,12 @@ void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
 		return;
 	}
 
-	if (!fileInfo.fileLoaded)
-	{
-		return;
-	}
-
-	// advanced-control requires update() on the render thread.
+	// advanced-control requires update() on the render thread, including while
+	// a deferred load is still waiting for FILE_LOADED / video size.
 	mpv_render_context_update(mpv_gl);
+
+	if (!fileInfo.fileLoaded)
+		return;
 
 	int frameBufferToPasstoMPV = static_cast<int>(frameBuffer.getFrameBufferID());
 	mpv_opengl_fbo mpfbo{
@@ -601,9 +645,9 @@ bool MPVPlayer::load(const String& path, double startTime)
 
 	filePath = path;
 
-	NLOG("MPV Player", "load '" << path << "' start=" << pendingLoadStart
-		<< " (gl ready : " << (mpv_gl != nullptr ? "yes" : "no")
-		<< ", mode : " << (playerMode == Mode::Probe ? "probe" : "playback") << ")");
+	logMpvWindows("load '" + path + "' start=" + String(pendingLoadStart)
+		+ " (gl ready : " + String(mpv_gl != nullptr ? "yes" : "no")
+		+ ", mode : " + String(playerMode == Mode::Probe ? "probe" : "playback") + ")");
 
 	// Probe: load immediately (vo=null). Playback: loadFile() no-ops until setupGL().
 	loadFile();
@@ -1170,7 +1214,7 @@ void MPVPlayer::pullEvents()
 			if (audioBackendReadyForFile)
 				break;
 
-			NLOG("MPV Player", "FILE_LOADED '" << filePath << "'");
+			logMpvWindows("FILE_LOADED '" + filePath + "'");
 			fileInfo.fileLoaded = false;
 			pendingFileInfoMask = kMaskAll;
 			mpv_get_property_async(mpv, kReqDuration, "duration", MPV_FORMAT_DOUBLE);
@@ -1227,10 +1271,10 @@ void MPVPlayer::pullEvents()
 
 			if (pendingFileInfoMask == 0 && !fileInfo.fileLoaded)
 			{
-				NLOG("MPV Player", "file info : duration=" << fileInfo.duration
-							<< " " << fileInfo.width << "x" << fileInfo.height
-							<< " channels=" << fileInfo.numChannels
-							<< (playerMode == Mode::Probe ? " (probe)" : ""));
+				logMpvWindows("file info : duration=" + String(fileInfo.duration)
+					+ " " + String(fileInfo.width) + "x" + String(fileInfo.height)
+					+ " channels=" + String(fileInfo.numChannels)
+					+ (playerMode == Mode::Probe ? " (probe)" : ""));
 				fileInfo.fileLoaded = true;
 				// Open CoreAudio once per load (null→coreaudio). Guard against
 				// ao changes re-firing FILE_LOADED and looping forever.
@@ -1263,8 +1307,8 @@ void MPVPlayer::pullEvents()
 		case MPV_EVENT_END_FILE:
 		{
 			auto* endFile = static_cast<mpv_event_end_file*>(e->data);
-			NLOG("MPV Player", "END_FILE reason=" << (endFile != nullptr ? (int)endFile->reason : -1)
-					  << " error=" << (endFile != nullptr ? mpv_error_string(endFile->error) : "?"));
+			logMpvWindows("END_FILE reason=" + String(endFile != nullptr ? (int)endFile->reason : -1)
+				+ " error=" + String(endFile != nullptr ? mpv_error_string(endFile->error) : "?"));
 			playbackActive = false;
 			if (shutdownRequested.load() && shutdownCommandComplete.load())
 				shutdownComplete = true;
