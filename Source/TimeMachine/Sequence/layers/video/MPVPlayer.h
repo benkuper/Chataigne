@@ -206,6 +206,8 @@ public:
 	};
 	FileInfo fileInfo;
 	int pendingFileInfoMask = 0;
+	int sizeRetryCount = 0;
+	bool sizeRetryPending = false;
 	Mode playerMode = Mode::Playback;
 	// Set by load() when it was asked for the file the player already holds (two
 	// clips of a layer can share a source, e.g. after a clip was split) : the layer

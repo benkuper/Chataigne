@@ -95,6 +95,11 @@ public:
 
 	void* getRawContext() const { return context.getRawContext(); }
 
+	// Wake the holder GL thread. Continuous repaint can be coalesced/throttled on
+	// macOS (App Nap / obscured offscreen contexts), which leaves deferred MPV
+	// loadfile / first-frame presents stuck until something else draws.
+	void requestRender() { context.triggerRepaint(); }
+
 	template <typename FunctionType>
 	void callOnGLThread (FunctionType&& f, bool blockUntilFinished)
 	{
