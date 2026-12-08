@@ -162,15 +162,23 @@ void ChataigneVideoLayer::clearItem()
 		ModuleManager::getInstance()->removeBaseManagerListener(this);
 	setAudioModule(nullptr);
 
-	// Drop Spout/Syphon surface before unload so Composition cannot sample this
-	// layer while its engines are shutting down.
-	sharedTextureOutput.reset();
+	// Stop GL update callbacks and drop composition cues before hideGL/unload.
+	// Otherwise the holder keeps waking into this layer while the message thread
+	// is trying to tear the Spout/preview surface down.
+	auto prepRelease = [](std::unique_ptr<VideoPlayerEngine>& slot)
+	{
+		if (slot == nullptr) return;
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(slot.get()))
+			mpv->stopGLUpdates();
+		CompositionRenderer::removePlayer(slot.get());
+	};
+	prepRelease(moviePlayer);
+	prepRelease(overlapPlayer);
+	prepRelease(probePlayer);
 
-	// Drop composition cues before unload so the GL thread cannot keep rendering
-	// engines that are about to shut down (or die immediately for probe).
-	if (moviePlayer != nullptr) CompositionRenderer::removePlayer(moviePlayer.get());
-	if (overlapPlayer != nullptr) CompositionRenderer::removePlayer(overlapPlayer.get());
-	if (probePlayer != nullptr) CompositionRenderer::removePlayer(probePlayer.get());
+	// Drop Spout/Syphon surface before unload (hideGL must not run under the
+	// GL thread's long surfacesLock hold — see CompositionRenderer::renderFrame).
+	sharedTextureOutput.reset();
 
 	VideoLayer::clearItem();
 }

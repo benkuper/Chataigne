@@ -1193,9 +1193,17 @@ void CompositionRenderer::renderFrame()
 
 	renderLayers(cues);
 
-	const juce::ScopedLock l(surfacesLock);
-	for (int i = 0; i < shownSurfaces.size(); ++i)
-		if (CompositionSurface* s = shownSurfaces[i])
+	// Copy under the lock, then release before compositing/readback. Holding
+	// surfacesLock across glReadPixels deadlocks the message thread when a
+	// video layer/Spout surface is deleted (hideGL waits on the same lock) —
+	// UI freeze requiring force-quit.
+	Array<CompositionSurface*> surfaces;
+	{
+		const juce::ScopedLock l(surfacesLock);
+		surfaces.addArray(shownSurfaces);
+	}
+	for (int i = 0; i < surfaces.size(); ++i)
+		if (CompositionSurface* s = surfaces[i])
 			s->renderSurfaceGL(cues);
 }
 

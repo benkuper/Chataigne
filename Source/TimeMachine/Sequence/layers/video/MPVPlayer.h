@@ -209,6 +209,9 @@ public:
 	int pendingFileInfoMask = 0;
 	// True between FILE_LOADED async meta query and notifyFileLoaded.
 	bool fileMetaQueryActive = false;
+	// Size can make isFileLoaded()/display ready before duration settles; this
+	// tracks whether VideoLayer has been notified (needs duration for clip length).
+	bool fileListenersNotified = false;
 	int sizeRetryCount = 0;
 	bool sizeRetryPending = false;
 	Mode playerMode = Mode::Playback;

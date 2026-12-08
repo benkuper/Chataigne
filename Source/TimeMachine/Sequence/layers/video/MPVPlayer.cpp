@@ -124,14 +124,18 @@ private:
 			if (glHolder == nullptr)
 				continue;
 
-			// MPV has completed the asynchronous stop command, so freeing the render
-			// context no longer waits for an active video chain. Waiting for this short
-			// GL task keeps ownership on the message thread and avoids leaving a raw
-			// pointer in MessageManager::callAsync during application shutdown.
-			glHolder->callOnGLThread([player](juce::OpenGLContext&)
-				{
-					player->clearGL();
-				}, true);
+			// Never block the message thread on the GL thread here. A blocking
+			// executeOnGLThread while Composition holds work that needs the
+			// message thread (or while hideGL waits on surfacesLock) freezes the
+			// whole app on video-layer delete. Queue clearGL, destroy next tick.
+			if (player->isGLInit())
+			{
+				glHolder->callOnGLThread([player](juce::OpenGLContext&)
+					{
+						player->clearGL();
+					}, false);
+				continue;
+			}
 
 			players.erase(players.begin() + i);
 		}
@@ -511,6 +515,7 @@ void MPVPlayer::loadFile()
 	sizeRetryPending = false;
 	pendingFileInfoMask = 0;
 	fileMetaQueryActive = false;
+	fileListenersNotified = false;
 	audioBackendReadyForFile = false;
 	// Keep CoreAudio open across loadfile. Cycling null→coreaudio on every clip
 	// entry (e.g. play from 0 into a clip that starts later) hitching video/audio
@@ -679,6 +684,7 @@ void MPVPlayer::unload()
 	fileInfo.fileLoaded = false;
 	fileInfo.duration = 0;
 	fileMetaQueryActive = false;
+	fileListenersNotified = false;
 	pendingFileInfoMask = 0;
 	// Clear path so deferred GL / display-wait wakes do not treat this player as
 	// still loading after unload (sequence delete / layer teardown).
@@ -1219,7 +1225,7 @@ void MPVPlayer::pullEvents()
 
 	if (mpv == nullptr) return;
 
-	if (sizeRetryPending && !fileInfo.fileLoaded && (pendingFileInfoMask & kMaskSize) == kMaskSize)
+	if (sizeRetryPending && fileMetaQueryActive && (pendingFileInfoMask & kMaskSize) == kMaskSize)
 	{
 		sizeRetryPending = false;
 		mpv_get_property_async(mpv, kReqWidth, "width", MPV_FORMAT_INT64);
@@ -1233,56 +1239,63 @@ void MPVPlayer::pullEvents()
 
 	auto tryFinalizeFileLoaded = [this](const char* via)
 	{
-		// Ignore size observes that arrive before FILE_LOADED arms the query —
-		// pendingFileInfoMask is also 0 then, which would look "ready" with duration 0.
-		if (fileInfo.fileLoaded || !fileMetaQueryActive || (pendingFileInfoMask & kMaskFileReady) != 0)
+		// Ignore size observes that arrive before FILE_LOADED arms the query.
+		if (!fileMetaQueryActive)
 			return;
 
-		if (fileInfo.width <= 0 || fileInfo.height <= 0)
+		const bool sizeSettled = (pendingFileInfoMask & kMaskSize) == 0;
+		const bool durationSettled = (pendingFileInfoMask & kMaskDuration) == 0;
+
+		if (sizeSettled && !fileInfo.fileLoaded)
 		{
-			// Demuxer has not published size yet. Retry on later pullEvents
-			// ticks (not inline) so we also keep pumping advanced-control.
-			// Only re-arm size bits — duration reply must stay settled.
-			if (sizeRetryCount < 60)
+			if (fileInfo.width <= 0 || fileInfo.height <= 0)
 			{
-				++sizeRetryCount;
-				pendingFileInfoMask |= kMaskSize;
-				sizeRetryPending = true;
-				wakeVideoGLHolder();
-				return;
+				// Demuxer has not published size yet. Retry on later pullEvents
+				// ticks (not inline) so we also keep pumping advanced-control.
+				if (sizeRetryCount < 60)
+				{
+					++sizeRetryCount;
+					pendingFileInfoMask |= kMaskSize;
+					sizeRetryPending = true;
+					wakeVideoGLHolder();
+					return;
+				}
+
+				NLOGWARNING("MPV Player", "No video size after FILE_LOADED for '" << filePath << "'");
 			}
 
-			NLOGWARNING("MPV Player", "No video size after FILE_LOADED for '" << filePath << "'");
+			// Display-ready as soon as size is known — Composition checks
+			// isFileLoaded(). Waiting on duration here blanked preview/output
+			// while the test card still worked.
+			fileInfo.fileLoaded = true;
+			sizeRetryPending = false;
+			if (playerMode == Mode::Playback && !audioBackendReadyForFile)
+			{
+				audioBackendReadyForFile = true;
+				refreshAudioBackend();
+			}
+			else if (playerMode == Mode::Probe)
+			{
+				audioBackendReadyForFile = true;
+			}
+			wakeVideoGLHolder();
 		}
 
-		// Async duration can still be 0 if the reply was lost/raced; one sync
-		// read before notify keeps clip length from collapsing to the 0.1s floor.
-		if (fileInfo.duration <= 0.0 && mpv != nullptr)
-		{
-			const double synced = getMPVDoubleProperty("duration");
-			if (synced > 0.0)
-				fileInfo.duration = synced;
-		}
+		// Clip length / layer bookkeeping still needs the duration reply so
+		// applyMediaInfoToClip does not clamp to 0.1s. Never sync-get duration
+		// here: pullEvents can run on the GL thread via tickGL, and a blocking
+		// mpv_get_property under advanced-control deadlocks the UI.
+		if (!sizeSettled || !durationSettled || fileListenersNotified)
+			return;
 
 		NLOG("MPV Player", "file info : duration=" << fileInfo.duration
 					<< " " << fileInfo.width << "x" << fileInfo.height
 					<< " channels=" << fileInfo.numChannels
+					<< (playerMode == Mode::Playback && fileInfo.duration <= 0.0 ? " (duration pending/zero)" : "")
 					<< (playerMode == Mode::Probe ? " (probe)" : "")
 					<< (via != nullptr ? String(" ") + via : String()));
-		fileInfo.fileLoaded = true;
+		fileListenersNotified = true;
 		fileMetaQueryActive = false;
-		sizeRetryPending = false;
-		// Open CoreAudio once per load (null→coreaudio). Guard against
-		// ao changes re-firing FILE_LOADED and looping forever.
-		if (playerMode == Mode::Playback && !audioBackendReadyForFile)
-		{
-			audioBackendReadyForFile = true;
-			refreshAudioBackend();
-		}
-		else if (playerMode == Mode::Probe)
-		{
-			audioBackendReadyForFile = true;
-		}
 		notifyFileLoaded();
 		wakeVideoGLHolder();
 	};
@@ -1313,6 +1326,7 @@ void MPVPlayer::pullEvents()
 			fileInfo.numChannels = 0;
 			sizeRetryCount = 0;
 			fileMetaQueryActive = true;
+			fileListenersNotified = false;
 			pendingFileInfoMask = kMaskFileReady;
 			// Container width/height are available at FILE_LOADED for stills and
 			// most videos. video-params can stay 0 until a frame is decoded, which
