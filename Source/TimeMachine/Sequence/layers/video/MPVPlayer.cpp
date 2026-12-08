@@ -41,12 +41,15 @@ namespace {
 	constexpr uint64_t kReqShutdownStop = 5;
 	constexpr uint64_t kReqSampleRate = 6;
 
+	constexpr int kMaskDuration = 1 << 0;
 	constexpr int kMaskWidth = 1 << 1;
 	constexpr int kMaskHeight = 1 << 2;
-	// Display readiness must not wait on duration/audio-params. Still images and
-	// late audio probes used to leave Composition blank until those replies
-	// arrived (intermittent "no frames, then suddenly images").
-	constexpr int kMaskVideoReady = kMaskWidth | kMaskHeight;
+	// Size alone is enough to start presenting frames. Duration must also be
+	// settled before notifyFileLoaded — otherwise VideoLayer applies 0 and
+	// clamps new clips to 0.1s. Do NOT wait on audio-params: stills / video-only
+	// files can leave those replies late or missing (blank Composition).
+	constexpr int kMaskSize = kMaskWidth | kMaskHeight;
+	constexpr int kMaskFileReady = kMaskDuration | kMaskSize;
 }
 
 class MPVDeferredCleaner final : private Timer
@@ -502,9 +505,12 @@ void MPVPlayer::loadFile()
 	fileInfo.fileLoaded = false;
 	fileInfo.width = 0;
 	fileInfo.height = 0;
+	fileInfo.duration = 0;
+	fileInfo.numChannels = 0;
 	sizeRetryCount = 0;
 	sizeRetryPending = false;
 	pendingFileInfoMask = 0;
+	fileMetaQueryActive = false;
 	audioBackendReadyForFile = false;
 	// Keep CoreAudio open across loadfile. Cycling null→coreaudio on every clip
 	// entry (e.g. play from 0 into a clip that starts later) hitching video/audio
@@ -671,6 +677,9 @@ void MPVPlayer::unload()
 			shutdownComplete = true;
 	}
 	fileInfo.fileLoaded = false;
+	fileInfo.duration = 0;
+	fileMetaQueryActive = false;
+	pendingFileInfoMask = 0;
 	// Clear path so deferred GL / display-wait wakes do not treat this player as
 	// still loading after unload (sequence delete / layer teardown).
 	filePath = {};
@@ -1210,7 +1219,7 @@ void MPVPlayer::pullEvents()
 
 	if (mpv == nullptr) return;
 
-	if (sizeRetryPending && !fileInfo.fileLoaded && (pendingFileInfoMask & kMaskVideoReady) == kMaskVideoReady)
+	if (sizeRetryPending && !fileInfo.fileLoaded && (pendingFileInfoMask & kMaskSize) == kMaskSize)
 	{
 		sizeRetryPending = false;
 		mpv_get_property_async(mpv, kReqWidth, "width", MPV_FORMAT_INT64);
@@ -1221,6 +1230,62 @@ void MPVPlayer::pullEvents()
 			mpv_get_property_async(mpv, kReqHeight, "video-params/h", MPV_FORMAT_INT64);
 		}
 	}
+
+	auto tryFinalizeFileLoaded = [this](const char* via)
+	{
+		// Ignore size observes that arrive before FILE_LOADED arms the query —
+		// pendingFileInfoMask is also 0 then, which would look "ready" with duration 0.
+		if (fileInfo.fileLoaded || !fileMetaQueryActive || (pendingFileInfoMask & kMaskFileReady) != 0)
+			return;
+
+		if (fileInfo.width <= 0 || fileInfo.height <= 0)
+		{
+			// Demuxer has not published size yet. Retry on later pullEvents
+			// ticks (not inline) so we also keep pumping advanced-control.
+			// Only re-arm size bits — duration reply must stay settled.
+			if (sizeRetryCount < 60)
+			{
+				++sizeRetryCount;
+				pendingFileInfoMask |= kMaskSize;
+				sizeRetryPending = true;
+				wakeVideoGLHolder();
+				return;
+			}
+
+			NLOGWARNING("MPV Player", "No video size after FILE_LOADED for '" << filePath << "'");
+		}
+
+		// Async duration can still be 0 if the reply was lost/raced; one sync
+		// read before notify keeps clip length from collapsing to the 0.1s floor.
+		if (fileInfo.duration <= 0.0 && mpv != nullptr)
+		{
+			const double synced = getMPVDoubleProperty("duration");
+			if (synced > 0.0)
+				fileInfo.duration = synced;
+		}
+
+		NLOG("MPV Player", "file info : duration=" << fileInfo.duration
+					<< " " << fileInfo.width << "x" << fileInfo.height
+					<< " channels=" << fileInfo.numChannels
+					<< (playerMode == Mode::Probe ? " (probe)" : "")
+					<< (via != nullptr ? String(" ") + via : String()));
+		fileInfo.fileLoaded = true;
+		fileMetaQueryActive = false;
+		sizeRetryPending = false;
+		// Open CoreAudio once per load (null→coreaudio). Guard against
+		// ao changes re-firing FILE_LOADED and looping forever.
+		if (playerMode == Mode::Playback && !audioBackendReadyForFile)
+		{
+			audioBackendReadyForFile = true;
+			refreshAudioBackend();
+		}
+		else if (playerMode == Mode::Probe)
+		{
+			audioBackendReadyForFile = true;
+		}
+		notifyFileLoaded();
+		wakeVideoGLHolder();
+	};
 
 	while (true)
 	{
@@ -1244,8 +1309,11 @@ void MPVPlayer::pullEvents()
 			fileInfo.fileLoaded = false;
 			fileInfo.width = 0;
 			fileInfo.height = 0;
+			fileInfo.duration = 0;
+			fileInfo.numChannels = 0;
 			sizeRetryCount = 0;
-			pendingFileInfoMask = kMaskVideoReady;
+			fileMetaQueryActive = true;
+			pendingFileInfoMask = kMaskFileReady;
 			// Container width/height are available at FILE_LOADED for stills and
 			// most videos. video-params can stay 0 until a frame is decoded, which
 			// would deadlock if we waited on it before allowing renderGL.
@@ -1267,6 +1335,7 @@ void MPVPlayer::pullEvents()
 			case kReqDuration:
 				if (e->error == MPV_ERROR_SUCCESS && prop && prop->format == MPV_FORMAT_DOUBLE && prop->data)
 					fileInfo.duration = *static_cast<double*>(prop->data);
+				pendingFileInfoMask &= ~kMaskDuration;
 				break;
 			case kReqWidth:
 				if (e->error == MPV_ERROR_SUCCESS && prop && prop->format == MPV_FORMAT_INT64 && prop->data)
@@ -1300,44 +1369,7 @@ void MPVPlayer::pullEvents()
 				break;
 			}
 
-			if ((pendingFileInfoMask & kMaskVideoReady) == 0 && !fileInfo.fileLoaded)
-			{
-				if (fileInfo.width <= 0 || fileInfo.height <= 0)
-				{
-					// Demuxer has not published size yet. Retry on later pullEvents
-					// ticks (not inline) so we also keep pumping advanced-control.
-					if (sizeRetryCount < 60)
-					{
-						++sizeRetryCount;
-						pendingFileInfoMask |= kMaskVideoReady;
-						sizeRetryPending = true;
-						wakeVideoGLHolder();
-						break;
-					}
-
-					NLOGWARNING("MPV Player", "No video size after FILE_LOADED for '" << filePath << "'");
-				}
-
-				NLOG("MPV Player", "file info : duration=" << fileInfo.duration
-							<< " " << fileInfo.width << "x" << fileInfo.height
-							<< " channels=" << fileInfo.numChannels
-							<< (playerMode == Mode::Probe ? " (probe)" : ""));
-				fileInfo.fileLoaded = true;
-				sizeRetryPending = false;
-				// Open CoreAudio once per load (null→coreaudio). Guard against
-				// ao changes re-firing FILE_LOADED and looping forever.
-				if (playerMode == Mode::Playback && !audioBackendReadyForFile)
-				{
-					audioBackendReadyForFile = true;
-					refreshAudioBackend();
-				}
-				else if (playerMode == Mode::Probe)
-				{
-					audioBackendReadyForFile = true;
-				}
-				notifyFileLoaded();
-				wakeVideoGLHolder();
-			}
+			tryFinalizeFileLoaded(nullptr);
 		}
 		break;
 
@@ -1457,24 +1489,11 @@ void MPVPlayer::pullEvents()
 
 				if (!fileInfo.fileLoaded && fileInfo.width > 0 && fileInfo.height > 0)
 				{
-					pendingFileInfoMask &= ~kMaskVideoReady;
+					// Size is known via observe; still require the duration reply
+					// before notifyFileLoaded so clip length is not clamped to 0.1s.
+					pendingFileInfoMask &= ~kMaskSize;
 					sizeRetryPending = false;
-					NLOG("MPV Player", "file info : duration=" << fileInfo.duration
-						<< " " << fileInfo.width << "x" << fileInfo.height
-						<< " channels=" << fileInfo.numChannels
-						<< " (size observe)");
-					fileInfo.fileLoaded = true;
-					if (playerMode == Mode::Playback && !audioBackendReadyForFile)
-					{
-						audioBackendReadyForFile = true;
-						refreshAudioBackend();
-					}
-					else if (playerMode == Mode::Probe)
-					{
-						audioBackendReadyForFile = true;
-					}
-					notifyFileLoaded();
-					wakeVideoGLHolder();
+					tryFinalizeFileLoaded("(size observe)");
 				}
 				else if (fileInfo.fileLoaded)
 				{

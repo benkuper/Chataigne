@@ -207,6 +207,8 @@ public:
 	};
 	FileInfo fileInfo;
 	int pendingFileInfoMask = 0;
+	// True between FILE_LOADED async meta query and notifyFileLoaded.
+	bool fileMetaQueryActive = false;
 	int sizeRetryCount = 0;
 	bool sizeRetryPending = false;
 	Mode playerMode = Mode::Playback;
