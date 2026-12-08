@@ -137,19 +137,23 @@ ChataigneVideoLayer::~ChataigneVideoLayer()
 	// stop command has completed (see MPVDeferredCleaner). Simply letting the
 	// unique_ptr in VideoLayer die here would call mpv_terminate_destroy() with
 	// no GL context current and could also run on the wrong thread.
-	if (moviePlayer != nullptr)
+	auto releasePlayer = [this](std::unique_ptr<VideoPlayerEngine>& slot)
 	{
-		moviePlayer->removeListener(this);
-		std::unique_ptr<MPVPlayer> mpvPlayer(static_cast<MPVPlayer*>(moviePlayer.release()));
-		if (mpvPlayer != nullptr)
-			MPVPlayer::destroyAfterShutdown(std::move(mpvPlayer));
-	}
-	if (overlapPlayer != nullptr)
-	{
-		overlapPlayer->removeListener(this);
-		std::unique_ptr<MPVPlayer> mpvPlayer(static_cast<MPVPlayer*>(overlapPlayer.release()));
-		MPVPlayer::destroyAfterShutdown(std::move(mpvPlayer));
-	}
+		if (slot == nullptr) return;
+		slot->removeListener(this);
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(slot.get()))
+		{
+			mpv->stopGLUpdates();
+			std::unique_ptr<MPVPlayer> owned(static_cast<MPVPlayer*>(slot.release()));
+			MPVPlayer::destroyAfterShutdown(std::move(owned));
+			return;
+		}
+		slot.reset();
+	};
+
+	releasePlayer(moviePlayer);
+	releasePlayer(overlapPlayer);
+	releasePlayer(probePlayer);
 }
 
 void ChataigneVideoLayer::clearItem()
@@ -157,6 +161,13 @@ void ChataigneVideoLayer::clearItem()
 	if (ModuleManager::getInstanceWithoutCreating() != nullptr)
 		ModuleManager::getInstance()->removeBaseManagerListener(this);
 	setAudioModule(nullptr);
+
+	// Drop composition cues before unload so the GL thread cannot keep rendering
+	// engines that are about to shut down (or die immediately for probe).
+	if (moviePlayer != nullptr) CompositionRenderer::removePlayer(moviePlayer.get());
+	if (overlapPlayer != nullptr) CompositionRenderer::removePlayer(overlapPlayer.get());
+	if (probePlayer != nullptr) CompositionRenderer::removePlayer(probePlayer.get());
+
 	VideoLayer::clearItem();
 }
 

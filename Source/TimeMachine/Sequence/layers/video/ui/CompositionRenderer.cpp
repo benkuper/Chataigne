@@ -658,14 +658,17 @@ void CompositionRenderer::updateActiveCues()
 			cue.thumbnailTime = sourceTime;
 			cue.thumbnailSpacing = jmax(0.35, clip->clipDuration / 36.0);
 			const WeakReference<VideoLayerClip> clipRef(clip);
-			VideoLayer* layerPtr = &layer;
-			cue.cacheThumbnail = [clipRef, filePath, sourceTime, layerPtr, thumbnailOnly](const Image& image)
+			const WeakReference<Inspectable> layerRef(&layer);
+			cue.cacheThumbnail = [clipRef, filePath, sourceTime, layerRef, thumbnailOnly](const Image& image)
 			{
 				if (auto* liveClip = clipRef.get(); liveClip != nullptr && liveClip->filePath->stringValue() == filePath)
 				{
 					liveClip->cacheThumbnail(sourceTime, image);
 					if (thumbnailOnly)
-						layerPtr->finishProbePoster(liveClip);
+					{
+						if (auto* liveLayer = dynamic_cast<VideoLayer*>(layerRef.get()))
+							liveLayer->finishProbePoster(liveClip);
+					}
 				}
 			};
 		}
@@ -676,11 +679,15 @@ void CompositionRenderer::updateActiveCues()
 	{
 		for (auto* seq : sm->items) // top-most sequence first
 		{
-			if (seq == nullptr || seq->layerManager == nullptr || !seq->enabled->boolValue()) continue;
+			if (seq == nullptr || seq->isClearing || seq->isBeingDestroyed
+				|| seq->layerManager == nullptr || !seq->enabled->boolValue())
+				continue;
 			for (auto* layer : seq->layerManager->items) // top-most track first
 			{
 				auto* video = dynamic_cast<VideoLayer*>(layer);
-				if (video == nullptr || !video->enabled->boolValue()) continue;
+				if (video == nullptr || video->isClearing || video->isBeingDestroyed
+					|| !video->enabled->boolValue())
+					continue;
 				auto* chataigneLayer = dynamic_cast<ChataigneVideoLayer*>(video);
 				const float layerAlpha = chataigneLayer != nullptr ? chataigneLayer->alpha->floatValue() : 1.0f;
 				const uint64_t outputId = chataigneLayer != nullptr ? chataigneLayer->videoRouteId.load(std::memory_order_relaxed) : 0;
@@ -1130,11 +1137,16 @@ void CompositionRenderer::prepareDeferredPlayerGL()
 {
 	auto* sm = ChataigneSequenceManager::getInstanceWithoutCreating();
 	if (sm == nullptr) return;
+	if (Engine::mainEngine != nullptr && Engine::mainEngine->isClearing) return;
 
 	auto trySetup = [](VideoPlayerEngine* engine)
 	{
 		if (engine == nullptr) return;
 		if (engine->getFilePath().isEmpty()) return;
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+		{
+			if (mpv->isShuttingDown() || mpv->isShutdownComplete()) return;
+		}
 		if (!engine->isGLInit())
 			engine->setupGL();
 		// Pump mpv advanced-control even before FILE_LOADED, otherwise the
@@ -1146,11 +1158,13 @@ void CompositionRenderer::prepareDeferredPlayerGL()
 
 	for (auto* seq : sm->items)
 	{
-		if (seq == nullptr || seq->layerManager == nullptr) continue;
+		if (seq == nullptr || seq->isClearing || seq->isBeingDestroyed
+			|| seq->layerManager == nullptr)
+			continue;
 		for (auto* layer : seq->layerManager->items)
 		{
 			auto* video = dynamic_cast<VideoLayer*>(layer);
-			if (video == nullptr) continue;
+			if (video == nullptr || video->isClearing || video->isBeingDestroyed) continue;
 			trySetup(video->moviePlayer.get());
 			trySetup(video->overlapPlayer.get());
 		}

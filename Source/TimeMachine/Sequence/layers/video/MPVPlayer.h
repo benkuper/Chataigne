@@ -109,6 +109,7 @@ public:
 	void stopGLUpdates();
 	void clearGL();
 	bool isShutdownComplete() const { return shutdownComplete.load(); }
+	bool isShuttingDown() const { return shutdownRequested.load(std::memory_order_relaxed); }
 	void abandonForProcessExit();
 
 	static void destroyAfterShutdown(std::unique_ptr<MPVPlayer> player);

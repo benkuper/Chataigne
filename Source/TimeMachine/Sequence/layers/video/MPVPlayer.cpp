@@ -671,6 +671,12 @@ void MPVPlayer::unload()
 			shutdownComplete = true;
 	}
 	fileInfo.fileLoaded = false;
+	// Clear path so deferred GL / display-wait wakes do not treat this player as
+	// still loading after unload (sequence delete / layer teardown).
+	filePath = {};
+	pendingLoadStart = 0.0;
+	pendingLoadStartOpt = {};
+	sizeRetryPending = false;
 }
 
 void MPVPlayer::play()
@@ -1177,11 +1183,15 @@ void MPVPlayer::pullEvents()
 		notifyFrameUpdate();
 
 	// Wake the holder when a frame landed, a deferred load is waiting on GL, or
-	// we still need video size before the compositor can present.
-	const bool waitingForDisplay = playerMode == Mode::Playback
+	// we still need video size before the compositor can present. Never wake
+	// after unload/shutdown — that re-enters CompositionRenderer while layers
+	// and sequences are being deleted.
+	const bool shuttingDown = shutdownRequested.load(std::memory_order_relaxed);
+	const bool waitingForDisplay = !shuttingDown
+		&& playerMode == Mode::Playback
 		&& filePath.isNotEmpty()
 		&& (!fileInfo.fileLoaded || fileInfo.width <= 0 || fileInfo.height <= 0 || mpv_gl == nullptr);
-	if (hadFrame || waitingForDisplay)
+	if (!shuttingDown && (hadFrame || waitingForDisplay))
 		wakeVideoGLHolder();
 
 	// load() short-circuited because the file was already loaded : the layer waits

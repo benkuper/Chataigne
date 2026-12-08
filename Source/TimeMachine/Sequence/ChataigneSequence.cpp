@@ -203,7 +203,6 @@ ChataigneSequence::ChataigneSequence() :
 
 ChataigneSequence::~ChataigneSequence()
 {
-	sharedTextureOutput.reset();
 	if (ChataigneSequenceManager::getInstanceWithoutCreating())
 	{
 		ChataigneSequenceManager::getInstance()->snapKeysToFrames->removeParameterListener(this);
@@ -220,7 +219,18 @@ void ChataigneSequence::updateSharedTextureOutput()
 void ChataigneSequence::clearItem()
 {
 	setLTCAudioModule(nullptr);
+	sharedTextureOutput.reset();
 	BaseItem::clearItem();
+
+	// Tear down layers while this derived object is still fully alive.
+	// Otherwise ~Sequence destroys layerManager after ManagerListener is gone,
+	// and BaseManager::clear still notifies itemRemoved → use-after-free.
+	if (layerManager != nullptr)
+	{
+		layerManager->removeBaseManagerListener(this);
+		if (layerManager->items.size() > 0)
+			layerManager->clear();
+	}
 
 	setMasterAudioLayer(nullptr);
 	Sequence::clearItem();
