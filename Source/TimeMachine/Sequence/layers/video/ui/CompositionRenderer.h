@@ -76,6 +76,8 @@ namespace CompositionRenderer
 		// Phase-2 mesh warp. When enabled, meshPoints replaces the single quad.
 		// Grid is (meshCols+1) by (meshRows+1) control points, row-major, xy pairs.
 		bool meshWarp = false;
+		enum class MeshWarpMode { Bezier = 0, Linear = 1 };
+		MeshWarpMode meshWarpMode = MeshWarpMode::Bezier;
 		int meshCols = 4; // subdivisions on X (2..8)
 		int meshRows = 4; // subdivisions on Y (2..8)
 		static constexpr int kMaxMeshDiv = 8;

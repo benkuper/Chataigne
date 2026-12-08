@@ -326,6 +326,9 @@ VideoMonitorOutModule::VideoMonitorOutModule() :
 	resetCorners = moduleParams.addTrigger("Reset Corners", "Reset the four corners to the full output rectangle");
 
 	meshWarp = moduleParams.addBoolParameter("Mesh Warp", "Use a denser control mesh for soft output mapping", false);
+	meshWarpMode = moduleParams.addEnumParameter("Mesh Warp Mode", "How the control mesh is interpolated across the output. Bezier is smooth (Catmull-Rom); Linear is faceted bilinear cells.");
+	meshWarpMode->addOption("Bezier", (int) CompositionRenderer::SceneSettings::MeshWarpMode::Bezier);
+	meshWarpMode->addOption("Linear", (int) CompositionRenderer::SceneSettings::MeshWarpMode::Linear);
 	meshCols = moduleParams.addIntParameter("Mesh Columns", "Horizontal mesh subdivisions", 4, 2, CompositionRenderer::SceneSettings::kMaxMeshDiv);
 	meshRows = moduleParams.addIntParameter("Mesh Rows", "Vertical mesh subdivisions", 4, 2, CompositionRenderer::SceneSettings::kMaxMeshDiv);
 	editMesh = moduleParams.addBoolParameter("Edit Mesh", "Show draggable mesh handles on the output window", false);
@@ -551,6 +554,9 @@ void VideoMonitorOutModule::applyOutputLookTo(CompositionRenderer::SceneSettings
 	s.cornerBL[1] = cornerBLY->floatValue() / 100.0f;
 
 	s.meshWarp = meshWarp->boolValue();
+	s.meshWarpMode = meshWarpMode != nullptr
+		? (CompositionRenderer::SceneSettings::MeshWarpMode) (int) meshWarpMode->getValueData()
+		: CompositionRenderer::SceneSettings::MeshWarpMode::Bezier;
 	s.meshCols = meshCols != nullptr ? meshCols->intValue() : 4;
 	s.meshRows = meshRows != nullptr ? meshRows->intValue() : 4;
 	if (meshPointsValid)
@@ -625,7 +631,7 @@ void VideoMonitorOutModule::onControllableFeedbackUpdateInternal(ControllableCon
 		|| c == featherLeft || c == featherRight || c == featherTop || c == featherBottom
 		|| c == cornerCorrection || c == cornerTLX || c == cornerTLY || c == cornerTRX || c == cornerTRY
 		|| c == cornerBRX || c == cornerBRY || c == cornerBLX || c == cornerBLY
-		|| c == editCorners || c == meshWarp || c == meshCols || c == meshRows || c == editMesh)
+		|| c == editCorners || c == meshWarp || c == meshWarpMode || c == meshCols || c == meshRows || c == editMesh)
 	{
 		if (c == meshCols || c == meshRows)
 			resetMeshPoints();
