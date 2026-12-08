@@ -748,11 +748,13 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 		VideoPlayerEngine* engine = c.engine;
 		if (engine == nullptr) continue;
 
-		// Stale cue snapshots can briefly retain engines that are already in
-		// deferred shutdown after a sequence/layer delete — never touch them.
+		// Only skip engines that are truly torn down (unload cleared the path).
+		// After unload→load, shutdown flags can still be set until loadfile runs;
+		// skipping those blocked setupGL and left Composition on the test card.
 		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
 		{
-			if (mpv->isShuttingDown() || mpv->isShutdownComplete())
+			if (mpv->getFilePath().isEmpty()
+				&& (mpv->isShuttingDown() || mpv->isShutdownComplete()))
 				continue;
 		}
 
@@ -1151,10 +1153,8 @@ void CompositionRenderer::prepareDeferredPlayerGL()
 	{
 		if (engine == nullptr) return;
 		if (engine->getFilePath().isEmpty()) return;
-		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
-		{
-			if (mpv->isShuttingDown() || mpv->isShutdownComplete()) return;
-		}
+		// Do not gate setupGL on shutdown flags: a pending load after unload must
+		// still create the render context (flags are cleared in load/loadFile).
 		if (!engine->isGLInit())
 			engine->setupGL();
 		// Pump mpv advanced-control even before FILE_LOADED, otherwise the
@@ -1479,7 +1479,8 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		if (engine == nullptr || !engine->isGLInit() || !engine->isFileLoaded()) continue;
 		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
 		{
-			if (mpv->isShuttingDown() || mpv->isShutdownComplete())
+			if (mpv->getFilePath().isEmpty()
+				&& (mpv->isShuttingDown() || mpv->isShutdownComplete()))
 				continue;
 		}
 

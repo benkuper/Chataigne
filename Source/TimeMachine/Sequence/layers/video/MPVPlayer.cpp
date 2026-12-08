@@ -458,6 +458,13 @@ void MPVPlayer::loadFile()
 {
 	if (mpv == nullptr || filePath.isEmpty()) return;
 
+	// A previous unload() leaves shutdownRequested/Complete set. Clear them
+	// even on the deferred-GL path — otherwise Composition's isShuttingDown
+	// guards skip setupGL forever and video stays blank (test card still works).
+	shutdownRequested = false;
+	shutdownCommandComplete = false;
+	shutdownComplete = false;
+
 	// Playback uses vo=libmpv and must not loadfile until the render context
 	// exists — otherwise FILE_LOADED/frames never reach the compositor (blank
 	// Composition Video). Probe mode uses vo=null and can load headlessly.
@@ -651,6 +658,10 @@ bool MPVPlayer::load(const String& path, double startTime)
 	}
 
 	filePath = path;
+	// Cancel teardown state as soon as a new path is armed (before deferred GL).
+	shutdownRequested = false;
+	shutdownCommandComplete = false;
+	shutdownComplete = false;
 
 	NLOG("MPV Player", "load '" << path << "' start=" << pendingLoadStart
 		<< " (gl ready : " << (mpv_gl != nullptr ? "yes" : "no")
