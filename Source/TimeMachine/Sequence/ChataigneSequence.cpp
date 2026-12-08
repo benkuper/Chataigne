@@ -220,6 +220,13 @@ void ChataigneSequence::clearItem()
 {
 	setLTCAudioModule(nullptr);
 	sharedTextureOutput.reset();
+
+	// Stop the playback thread before destroying layers. Layers are
+	// SequenceListeners; async time/play callbacks must not land on them mid-delete.
+	if (isPlaying != nullptr && isPlaying->boolValue())
+		isPlaying->setValue(false);
+	stopThread(500);
+
 	BaseItem::clearItem();
 
 	// Tear down layers while this derived object is still fully alive.
@@ -229,7 +236,16 @@ void ChataigneSequence::clearItem()
 	{
 		layerManager->removeBaseManagerListener(this);
 		if (layerManager->items.size() > 0)
+		{
+			// SequenceLayer::~SequenceLayer skips removeSequenceListener when
+			// isClearing (needed for late ~Sequence member teardown, after
+			// sequenceListeners is already destroyed). Unregister explicitly
+			// here so setMasterAudioModule / other notifies cannot UAF.
+			for (auto* layer : layerManager->items)
+				removeSequenceListener(layer);
+
 			layerManager->clear();
+		}
 	}
 
 	setMasterAudioLayer(nullptr);

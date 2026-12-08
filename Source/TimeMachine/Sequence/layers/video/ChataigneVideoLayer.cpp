@@ -162,6 +162,10 @@ void ChataigneVideoLayer::clearItem()
 		ModuleManager::getInstance()->removeBaseManagerListener(this);
 	setAudioModule(nullptr);
 
+	// Drop Spout/Syphon surface before unload so Composition cannot sample this
+	// layer while its engines are shutting down.
+	sharedTextureOutput.reset();
+
 	// Drop composition cues before unload so the GL thread cannot keep rendering
 	// engines that are about to shut down (or die immediately for probe).
 	if (moviePlayer != nullptr) CompositionRenderer::removePlayer(moviePlayer.get());

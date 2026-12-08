@@ -748,6 +748,14 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 		VideoPlayerEngine* engine = c.engine;
 		if (engine == nullptr) continue;
 
+		// Stale cue snapshots can briefly retain engines that are already in
+		// deferred shutdown after a sequence/layer delete — never touch them.
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+		{
+			if (mpv->isShuttingDown() || mpv->isShutdownComplete())
+				continue;
+		}
+
 		// First time the holder context exists : create the engine's GL renderer.
 		// MPVPlayer::setupGL internally triggers the pending file load.
 		if (!engine->isGLInit())
@@ -1461,6 +1469,11 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 
 		VideoPlayerEngine* engine = cue.engine;
 		if (engine == nullptr || !engine->isGLInit() || !engine->isFileLoaded()) continue;
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+		{
+			if (mpv->isShuttingDown() || mpv->isShutdownComplete())
+				continue;
+		}
 
 		const int vw = engine->getVideoWidth();
 		const int vh = engine->getVideoHeight();
