@@ -109,6 +109,7 @@ public:
 	void stopGLUpdates();
 	void clearGL();
 	bool isShutdownComplete() const { return shutdownComplete.load(); }
+	bool isShuttingDown() const { return shutdownRequested.load(std::memory_order_relaxed); }
 	void abandonForProcessExit();
 
 	static void destroyAfterShutdown(std::unique_ptr<MPVPlayer> player);
@@ -206,6 +207,13 @@ public:
 	};
 	FileInfo fileInfo;
 	int pendingFileInfoMask = 0;
+	// True between FILE_LOADED async meta query and notifyFileLoaded.
+	bool fileMetaQueryActive = false;
+	// Size can make isFileLoaded()/display ready before duration settles; this
+	// tracks whether VideoLayer has been notified (needs duration for clip length).
+	bool fileListenersNotified = false;
+	int sizeRetryCount = 0;
+	bool sizeRetryPending = false;
 	Mode playerMode = Mode::Playback;
 	// Set by load() when it was asked for the file the player already holds (two
 	// clips of a layer can share a source, e.g. after a clip was split) : the layer

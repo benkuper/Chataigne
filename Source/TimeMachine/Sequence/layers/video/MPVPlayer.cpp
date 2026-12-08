@@ -44,8 +44,12 @@ namespace {
 	constexpr int kMaskDuration = 1 << 0;
 	constexpr int kMaskWidth = 1 << 1;
 	constexpr int kMaskHeight = 1 << 2;
-	constexpr int kMaskChannels = 1 << 3;
-	constexpr int kMaskAll = kMaskDuration | kMaskWidth | kMaskHeight | kMaskChannels;
+	// Size alone is enough to start presenting frames. Duration must also be
+	// settled before notifyFileLoaded — otherwise VideoLayer applies 0 and
+	// clamps new clips to 0.1s. Do NOT wait on audio-params: stills / video-only
+	// files can leave those replies late or missing (blank Composition).
+	constexpr int kMaskSize = kMaskWidth | kMaskHeight;
+	constexpr int kMaskFileReady = kMaskDuration | kMaskSize;
 }
 
 class MPVDeferredCleaner final : private Timer
@@ -120,14 +124,18 @@ private:
 			if (glHolder == nullptr)
 				continue;
 
-			// MPV has completed the asynchronous stop command, so freeing the render
-			// context no longer waits for an active video chain. Waiting for this short
-			// GL task keeps ownership on the message thread and avoids leaving a raw
-			// pointer in MessageManager::callAsync during application shutdown.
-			glHolder->callOnGLThread([player](juce::OpenGLContext&)
-				{
-					player->clearGL();
-				}, true);
+			// Never block the message thread on the GL thread here. A blocking
+			// executeOnGLThread while Composition holds work that needs the
+			// message thread (or while hideGL waits on surfacesLock) freezes the
+			// whole app on video-layer delete. Queue clearGL, destroy next tick.
+			if (player->isGLInit())
+			{
+				glHolder->callOnGLThread([player](juce::OpenGLContext&)
+					{
+						player->clearGL();
+					}, false);
+				continue;
+			}
 
 			players.erase(players.begin() + i);
 		}
@@ -148,20 +156,20 @@ private:
 };
 
 // ==============================================================================
-// HELPER: Windows OpenGL Loading
+// HELPER: OpenGL proc address for libmpv
 // ==============================================================================
 void* get_gl_proc_address(void* /*ctx*/, const char* name)
 {
-#if JUCE_WINDOWS
-	// Prefer the active JUCE context's WGL loader. Looking up only via
-	// GetModuleHandle("opengl32") misses many extension entry points and can
-	// leave mpv_render_context_create unable to initialise on Windows.
+	// Prefer the active JUCE context loader on every platform. Platform-only
+	// lookups miss extension entry points and can leave mpv_render_context_create
+	// half-initialised (blank composition until something else warms GL).
 	if (OpenGLHelpers::isContextActive())
 	{
 		if (void* p = OpenGLHelpers::getExtensionFunction(name))
 			return p;
 	}
 
+#if JUCE_WINDOWS
 	static HMODULE glModule = []() -> HMODULE
 	{
 		if (HMODULE existing = GetModuleHandleA("opengl32.dll"))
@@ -183,8 +191,15 @@ void* get_gl_proc_address(void* /*ctx*/, const char* name)
 
 	return p;
 #else
-	// OpenGL symbols are provided by the active JUCE context on macOS/Linux.
 	void* symbol = dlsym(RTLD_DEFAULT, name);
+#if JUCE_MAC
+	if (symbol == nullptr)
+	{
+		static void* glLib = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_LOCAL);
+		if (glLib != nullptr)
+			symbol = dlsym(glLib, name);
+	}
+#endif
 #if JUCE_LINUX
 	if (symbol == nullptr)
 	{
@@ -196,6 +211,12 @@ void* get_gl_proc_address(void* /*ctx*/, const char* name)
 #endif
 	return symbol;
 #endif
+}
+
+static void wakeVideoGLHolder()
+{
+	if (auto* holder = VideoGLContext::getInstanceWithoutCreating())
+		holder->requestRender();
 }
 
 
@@ -385,14 +406,11 @@ void MPVPlayer::setupMPV()
 		if (mpv_set_option_string(mpv, "background", "none") < 0)
 			setOption("background", "0/0/0/0"); // mpv before 0.38 uses a color value.
 
-		// Windows + vo=libmpv into a JUCE FBO: auto-safe often picks d3d11va and
-		// then fails to interop into OpenGL, which leaves a blank composition while
-		// the test card (pure GL) still works. Force software decode there.
-#if JUCE_WINDOWS
+		// Embedded vo=libmpv into a JUCE FBO: zero-copy hwdec often fails to interop
+		// (d3d11va on Windows, videotoolbox on macOS) and leaves a blank composition
+		// that may recover later when mpv falls back. Force software decode so the
+		// first frame is deterministic on every platform.
 		mpv_set_option_string(mpv, "hwdec", "no");
-#else
-		mpv_set_option_string(mpv, "hwdec", "auto-safe");
-#endif
 		mpv_set_option_string(mpv, "gpu-api", "opengl");
 
 		setOption("vd-lavc-dr", "no");
@@ -429,6 +447,10 @@ void MPVPlayer::setupMPV()
 	mpv_observe_property(mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
 	mpv_observe_property(mpv, 0, "idle-active", MPV_FORMAT_FLAG);
 	mpv_observe_property(mpv, 0, "seeking", MPV_FORMAT_FLAG);
+	// Late size publication (stills / slow demux) must update the compositor; a
+	// one-shot async get at FILE_LOADED can still see 0x0.
+	mpv_observe_property(mpv, 0, "width", MPV_FORMAT_INT64);
+	mpv_observe_property(mpv, 0, "height", MPV_FORMAT_INT64);
 	mpv_set_wakeup_callback(mpv, mpv_wakeup, this);
 }
 
@@ -436,12 +458,22 @@ void MPVPlayer::loadFile()
 {
 	if (mpv == nullptr || filePath.isEmpty()) return;
 
+	// A previous unload() leaves shutdownRequested/Complete set. Clear them
+	// even on the deferred-GL path — otherwise Composition's isShuttingDown
+	// guards skip setupGL forever and video stays blank (test card still works).
+	shutdownRequested = false;
+	shutdownCommandComplete = false;
+	shutdownComplete = false;
+
 	// Playback uses vo=libmpv and must not loadfile until the render context
 	// exists — otherwise FILE_LOADED/frames never reach the compositor (blank
 	// Composition Video). Probe mode uses vo=null and can load headlessly.
 	if (playerMode == Mode::Playback && mpv_gl == nullptr)
 	{
 		NLOG("MPV Player", "Deferring loadfile until GL is ready : '" << filePath << "'");
+		// Offscreen continuous-repaint can sleep on macOS; poke the holder so
+		// setupGL/loadfile are not stuck waiting for an unrelated UI redraw.
+		wakeVideoGLHolder();
 		return;
 	}
 
@@ -482,6 +514,15 @@ void MPVPlayer::loadFile()
 	shutdownCommandComplete = false;
 	shutdownComplete = false;
 	fileInfo.fileLoaded = false;
+	fileInfo.width = 0;
+	fileInfo.height = 0;
+	fileInfo.duration = 0;
+	fileInfo.numChannels = 0;
+	sizeRetryCount = 0;
+	sizeRetryPending = false;
+	pendingFileInfoMask = 0;
+	fileMetaQueryActive = false;
+	fileListenersNotified = false;
 	audioBackendReadyForFile = false;
 	// Keep CoreAudio open across loadfile. Cycling null→coreaudio on every clip
 	// entry (e.g. play from 0 into a clip that starts later) hitching video/audio
@@ -502,13 +543,12 @@ void MPVPlayer::setupGL()
 	if (mpv_gl != nullptr)
 		return;
 
-#if JUCE_WINDOWS
 	if (!OpenGLHelpers::isContextActive())
 	{
 		NLOGWARNING("MPV Player", "setupGL skipped : no active OpenGL context");
+		wakeVideoGLHolder();
 		return;
 	}
-#endif
 
 	mpv_opengl_init_params gl_init_params[1] = { get_gl_proc_address, nullptr };
 	int advancedControl = 1;
@@ -618,6 +658,10 @@ bool MPVPlayer::load(const String& path, double startTime)
 	}
 
 	filePath = path;
+	// Cancel teardown state as soon as a new path is armed (before deferred GL).
+	shutdownRequested = false;
+	shutdownCommandComplete = false;
+	shutdownComplete = false;
 
 	NLOG("MPV Player", "load '" << path << "' start=" << pendingLoadStart
 		<< " (gl ready : " << (mpv_gl != nullptr ? "yes" : "no")
@@ -649,6 +693,16 @@ void MPVPlayer::unload()
 			shutdownComplete = true;
 	}
 	fileInfo.fileLoaded = false;
+	fileInfo.duration = 0;
+	fileMetaQueryActive = false;
+	fileListenersNotified = false;
+	pendingFileInfoMask = 0;
+	// Clear path so deferred GL / display-wait wakes do not treat this player as
+	// still loading after unload (sequence delete / layer teardown).
+	filePath = {};
+	pendingLoadStart = 0.0;
+	pendingLoadStartOpt = {};
+	sizeRetryPending = false;
 }
 
 void MPVPlayer::play()
@@ -1114,6 +1168,7 @@ void MPVPlayer::onMPVUpdate()
 	// libmpv invokes this callback from an arbitrary internal thread. JUCE's
 	// listener lists may only be traversed from their owning message thread.
 	frameUpdatePending.store(true, std::memory_order_release);
+	// Do not call JUCE from here; pullEvents() wakes the holder GL thread.
 }
 
 void MPVPlayer::onMPVWakeup()
@@ -1149,10 +1204,21 @@ String MPVPlayer::getMPVStringProperty(const char* name)
 
 void MPVPlayer::pullEvents()
 {
-	if (frameUpdatePending.exchange(false, std::memory_order_acq_rel))
-	{
+	const bool hadFrame = frameUpdatePending.exchange(false, std::memory_order_acq_rel);
+	if (hadFrame)
 		notifyFrameUpdate();
-	}
+
+	// Wake the holder when a frame landed, a deferred load is waiting on GL, or
+	// we still need video size before the compositor can present. Never wake
+	// after unload/shutdown — that re-enters CompositionRenderer while layers
+	// and sequences are being deleted.
+	const bool shuttingDown = shutdownRequested.load(std::memory_order_relaxed);
+	const bool waitingForDisplay = !shuttingDown
+		&& playerMode == Mode::Playback
+		&& filePath.isNotEmpty()
+		&& (!fileInfo.fileLoaded || fileInfo.width <= 0 || fileInfo.height <= 0 || mpv_gl == nullptr);
+	if (!shuttingDown && (hadFrame || waitingForDisplay))
+		wakeVideoGLHolder();
 
 	// load() short-circuited because the file was already loaded : the layer waits
 	// for this callback to finalize its clip bookkeeping (duration, loadedClip), and
@@ -1169,6 +1235,81 @@ void MPVPlayer::pullEvents()
 		play();
 
 	if (mpv == nullptr) return;
+
+	if (sizeRetryPending && fileMetaQueryActive && (pendingFileInfoMask & kMaskSize) == kMaskSize)
+	{
+		sizeRetryPending = false;
+		mpv_get_property_async(mpv, kReqWidth, "width", MPV_FORMAT_INT64);
+		mpv_get_property_async(mpv, kReqHeight, "height", MPV_FORMAT_INT64);
+		if ((sizeRetryCount % 3) == 0)
+		{
+			mpv_get_property_async(mpv, kReqWidth, "video-params/w", MPV_FORMAT_INT64);
+			mpv_get_property_async(mpv, kReqHeight, "video-params/h", MPV_FORMAT_INT64);
+		}
+	}
+
+	auto tryFinalizeFileLoaded = [this](const char* via)
+	{
+		// Ignore size observes that arrive before FILE_LOADED arms the query.
+		if (!fileMetaQueryActive)
+			return;
+
+		const bool sizeSettled = (pendingFileInfoMask & kMaskSize) == 0;
+		const bool durationSettled = (pendingFileInfoMask & kMaskDuration) == 0;
+
+		if (sizeSettled && !fileInfo.fileLoaded)
+		{
+			if (fileInfo.width <= 0 || fileInfo.height <= 0)
+			{
+				// Demuxer has not published size yet. Retry on later pullEvents
+				// ticks (not inline) so we also keep pumping advanced-control.
+				if (sizeRetryCount < 60)
+				{
+					++sizeRetryCount;
+					pendingFileInfoMask |= kMaskSize;
+					sizeRetryPending = true;
+					wakeVideoGLHolder();
+					return;
+				}
+
+				NLOGWARNING("MPV Player", "No video size after FILE_LOADED for '" << filePath << "'");
+			}
+
+			// Display-ready as soon as size is known — Composition checks
+			// isFileLoaded(). Waiting on duration here blanked preview/output
+			// while the test card still worked.
+			fileInfo.fileLoaded = true;
+			sizeRetryPending = false;
+			if (playerMode == Mode::Playback && !audioBackendReadyForFile)
+			{
+				audioBackendReadyForFile = true;
+				refreshAudioBackend();
+			}
+			else if (playerMode == Mode::Probe)
+			{
+				audioBackendReadyForFile = true;
+			}
+			wakeVideoGLHolder();
+		}
+
+		// Clip length / layer bookkeeping still needs the duration reply so
+		// applyMediaInfoToClip does not clamp to 0.1s. Never sync-get duration
+		// here: pullEvents can run on the GL thread via tickGL, and a blocking
+		// mpv_get_property under advanced-control deadlocks the UI.
+		if (!sizeSettled || !durationSettled || fileListenersNotified)
+			return;
+
+		NLOG("MPV Player", "file info : duration=" << fileInfo.duration
+					<< " " << fileInfo.width << "x" << fileInfo.height
+					<< " channels=" << fileInfo.numChannels
+					<< (playerMode == Mode::Playback && fileInfo.duration <= 0.0 ? " (duration pending/zero)" : "")
+					<< (playerMode == Mode::Probe ? " (probe)" : "")
+					<< (via != nullptr ? String(" ") + via : String()));
+		fileListenersNotified = true;
+		fileMetaQueryActive = false;
+		notifyFileLoaded();
+		wakeVideoGLHolder();
+	};
 
 	while (true)
 	{
@@ -1190,13 +1331,24 @@ void MPVPlayer::pullEvents()
 
 			NLOG("MPV Player", "FILE_LOADED '" << filePath << "'");
 			fileInfo.fileLoaded = false;
-			pendingFileInfoMask = kMaskAll;
-			mpv_get_property_async(mpv, kReqDuration, "duration", MPV_FORMAT_DOUBLE);
+			fileInfo.width = 0;
+			fileInfo.height = 0;
+			fileInfo.duration = 0;
+			fileInfo.numChannels = 0;
+			sizeRetryCount = 0;
+			fileMetaQueryActive = true;
+			fileListenersNotified = false;
+			pendingFileInfoMask = kMaskFileReady;
+			// Container width/height are available at FILE_LOADED for stills and
+			// most videos. video-params can stay 0 until a frame is decoded, which
+			// would deadlock if we waited on it before allowing renderGL.
 			mpv_get_property_async(mpv, kReqWidth, "width", MPV_FORMAT_INT64);
 			mpv_get_property_async(mpv, kReqHeight, "height", MPV_FORMAT_INT64);
+			mpv_get_property_async(mpv, kReqDuration, "duration", MPV_FORMAT_DOUBLE);
 			mpv_get_property_async(mpv, kReqChannels, "audio-params/channel-count", MPV_FORMAT_INT64);
 			mpv_get_property_async(mpv, kReqSampleRate, "audio-params/samplerate", MPV_FORMAT_INT64);
 			eofReached = false;
+			wakeVideoGLHolder();
 		}
 		break;
 
@@ -1223,7 +1375,6 @@ void MPVPlayer::pullEvents()
 			case kReqChannels:
 				if (e->error == MPV_ERROR_SUCCESS && prop && prop->format == MPV_FORMAT_INT64 && prop->data)
 					fileInfo.numChannels = (int)*static_cast<int64_t*>(prop->data);
-				pendingFileInfoMask &= ~kMaskChannels;
 				break;
 			case kReqSampleRate:
 				if (e->error == MPV_ERROR_SUCCESS && prop && prop->format == MPV_FORMAT_INT64 && prop->data)
@@ -1243,26 +1394,7 @@ void MPVPlayer::pullEvents()
 				break;
 			}
 
-			if (pendingFileInfoMask == 0 && !fileInfo.fileLoaded)
-			{
-				NLOG("MPV Player", "file info : duration=" << fileInfo.duration
-							<< " " << fileInfo.width << "x" << fileInfo.height
-							<< " channels=" << fileInfo.numChannels
-							<< (playerMode == Mode::Probe ? " (probe)" : ""));
-				fileInfo.fileLoaded = true;
-				// Open CoreAudio once per load (null→coreaudio). Guard against
-				// ao changes re-firing FILE_LOADED and looping forever.
-				if (playerMode == Mode::Playback && !audioBackendReadyForFile)
-				{
-					audioBackendReadyForFile = true;
-					refreshAudioBackend();
-				}
-				else if (playerMode == Mode::Probe)
-				{
-					audioBackendReadyForFile = true;
-				}
-				notifyFileLoaded();
-			}
+			tryFinalizeFileLoaded(nullptr);
 		}
 		break;
 
@@ -1371,6 +1503,27 @@ void MPVPlayer::pullEvents()
 				seekingState.store(seeking, std::memory_order_relaxed);
 				if (!seeking && pendingPlayAfterSeek)
 					play();
+			}
+			else if (std::strcmp(name, "width") == 0 || std::strcmp(name, "height") == 0)
+			{
+				if (prop->format != MPV_FORMAT_INT64 || prop->data == nullptr) break;
+				const int value = (int) *static_cast<int64_t*>(prop->data);
+				if (value <= 0) break;
+				if (std::strcmp(name, "width") == 0) fileInfo.width = value;
+				else fileInfo.height = value;
+
+				if (!fileInfo.fileLoaded && fileInfo.width > 0 && fileInfo.height > 0)
+				{
+					// Size is known via observe; still require the duration reply
+					// before notifyFileLoaded so clip length is not clamped to 0.1s.
+					pendingFileInfoMask &= ~kMaskSize;
+					sizeRetryPending = false;
+					tryFinalizeFileLoaded("(size observe)");
+				}
+				else if (fileInfo.fileLoaded)
+				{
+					wakeVideoGLHolder();
+				}
 			}
 		}
 		break;

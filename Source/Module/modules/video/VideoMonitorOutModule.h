@@ -16,7 +16,7 @@
     - Test Card : generative SMPTE-style test card overlaid on the signal
     - Edge feather : optional fade of the window edges to black
     - Corner correction : 4-point keystone / output warp
-    - Mesh warp : denser control grid for soft mapping (phase 2)
+    - Mesh warp : denser control grid for soft mapping, with Bezier or Linear mode
 
   ==============================================================================
 */
@@ -97,6 +97,7 @@ public:
 	Trigger* resetCorners = nullptr;
 
 	BoolParameter* meshWarp = nullptr;
+	EnumParameter* meshWarpMode = nullptr;
 	IntParameter* meshCols = nullptr;
 	IntParameter* meshRows = nullptr;
 	BoolParameter* editMesh = nullptr;

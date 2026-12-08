@@ -405,6 +405,40 @@ namespace
 			+ (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
 	}
 
+	void sampleMeshPoint(const CompositionRenderer::SceneSettings& settings,
+		int cols, int rows, int cx, int cy, float& ox, float& oy)
+	{
+		const int xIn = jlimit(0, cols, cx);
+		const int yIn = jlimit(0, rows, cy);
+		const int idx = (yIn * (cols + 1) + xIn) * 2;
+		ox = settings.meshPoints[idx];
+		oy = settings.meshPoints[idx + 1];
+	}
+
+	void evaluateLinearMeshPoint(const CompositionRenderer::SceneSettings& settings,
+		int cols, int rows, float u, float v, float& x, float& y)
+	{
+		const float gx = u * (float) cols;
+		const float gy = v * (float) rows;
+		const int i = jlimit(0, cols - 1, (int) std::floor(gx));
+		const int j = jlimit(0, rows - 1, (int) std::floor(gy));
+		const float tx = jlimit(0.0f, 1.0f, gx - (float) i);
+		const float ty = jlimit(0.0f, 1.0f, gy - (float) j);
+
+		float x00, y00, x10, y10, x01, y01, x11, y11;
+		sampleMeshPoint(settings, cols, rows, i, j, x00, y00);
+		sampleMeshPoint(settings, cols, rows, i + 1, j, x10, y10);
+		sampleMeshPoint(settings, cols, rows, i, j + 1, x01, y01);
+		sampleMeshPoint(settings, cols, rows, i + 1, j + 1, x11, y11);
+
+		const float x0 = x00 + (x10 - x00) * tx;
+		const float y0 = y00 + (y10 - y00) * tx;
+		const float x1 = x01 + (x11 - x01) * tx;
+		const float y1 = y01 + (y11 - y01) * tx;
+		x = x0 + (x1 - x0) * ty;
+		y = y0 + (y1 - y0) * ty;
+	}
+
 	void evaluateSmoothMeshPoint(const CompositionRenderer::SceneSettings& settings,
 		int cols, int rows, float u, float v, float& x, float& y)
 	{
@@ -415,13 +449,6 @@ namespace
 		const float tx = jlimit(0.0f, 1.0f, gx - (float) i);
 		const float ty = jlimit(0.0f, 1.0f, gy - (float) j);
 
-		auto stored = [&](int cx, int cy, float& ox, float& oy)
-		{
-			const int idx = (cy * (cols + 1) + cx) * 2;
-			ox = settings.meshPoints[idx];
-			oy = settings.meshPoints[idx + 1];
-		};
-
 		// Linear-extrapolated ghost points outside the grid. Clamping (repeating
 		// the edge) makes Catmull-Rom bow an identity mesh as soon as Mesh Warp
 		// is enabled; extrapolation keeps a regular grid perfectly flat.
@@ -429,13 +456,13 @@ namespace
 		{
 			const int xIn = jlimit(0, cols, cx);
 			const int yIn = jlimit(0, rows, cy);
-			stored(xIn, yIn, ox, oy);
+			sampleMeshPoint(settings, cols, rows, xIn, yIn, ox, oy);
 
 			if (cx != xIn)
 			{
 				const int xOther = jlimit(0, cols, xIn + (cx < xIn ? 1 : -1));
 				float bx, by;
-				stored(xOther, yIn, bx, by);
+				sampleMeshPoint(settings, cols, rows, xOther, yIn, bx, by);
 				ox = 2.0f * ox - bx;
 				oy = 2.0f * oy - by;
 			}
@@ -443,12 +470,12 @@ namespace
 			{
 				const int yOther = jlimit(0, rows, yIn + (cy < yIn ? 1 : -1));
 				float nx, ny;
-				stored(xIn, yOther, nx, ny);
+				sampleMeshPoint(settings, cols, rows, xIn, yOther, nx, ny);
 				if (cx != xIn)
 				{
 					const int xOther = jlimit(0, cols, xIn + (cx < xIn ? 1 : -1));
 					float bx, by;
-					stored(xOther, yOther, bx, by);
+					sampleMeshPoint(settings, cols, rows, xOther, yOther, bx, by);
 					nx = 2.0f * nx - bx;
 					ny = 2.0f * ny - by;
 				}
@@ -472,6 +499,15 @@ namespace
 		y = catmullRom1D(ry[0], ry[1], ry[2], ry[3], ty);
 	}
 
+	void evaluateMeshPoint(const CompositionRenderer::SceneSettings& settings,
+		int cols, int rows, float u, float v, float& x, float& y)
+	{
+		if (settings.meshWarpMode == CompositionRenderer::SceneSettings::MeshWarpMode::Linear)
+			evaluateLinearMeshPoint(settings, cols, rows, u, v, x, y);
+		else
+			evaluateSmoothMeshPoint(settings, cols, rows, u, v, x, y);
+	}
+
 	void drawWarpedMesh(const CompositionRenderer::SceneSettings& settings)
 	{
 		const bool useMesh = settings.meshWarp && settings.meshPointsValid;
@@ -486,10 +522,11 @@ namespace
 
 		const int cols = jlimit(1, CompositionRenderer::SceneSettings::kMaxMeshDiv, settings.meshCols);
 		const int rows = jlimit(1, CompositionRenderer::SceneSettings::kMaxMeshDiv, settings.meshRows);
+		const bool linear = settings.meshWarpMode == CompositionRenderer::SceneSettings::MeshWarpMode::Linear;
 
-		// Dense Catmull-Rom tessellation: control mesh stays editable/coarse,
-		// while the drawn surface is smooth instead of faceted.
-		constexpr int kTessPerCell = 10;
+		// Bezier (Catmull-Rom): dense tessellation for a smooth surface.
+		// Linear: one quad per control cell (two triangles) — faceted mapping.
+		const int kTessPerCell = linear ? 1 : 10;
 		const int tessU = cols * kTessPerCell;
 		const int tessV = rows * kTessPerCell;
 
@@ -513,10 +550,10 @@ namespace
 				const float v1 = (float) (j + 1) / (float) tessV;
 
 				float x00, y00, x10, y10, x11, y11, x01, y01;
-				evaluateSmoothMeshPoint(settings, cols, rows, u0, v0, x00, y00);
-				evaluateSmoothMeshPoint(settings, cols, rows, u1, v0, x10, y10);
-				evaluateSmoothMeshPoint(settings, cols, rows, u1, v1, x11, y11);
-				evaluateSmoothMeshPoint(settings, cols, rows, u0, v1, x01, y01);
+				evaluateMeshPoint(settings, cols, rows, u0, v0, x00, y00);
+				evaluateMeshPoint(settings, cols, rows, u1, v0, x10, y10);
+				evaluateMeshPoint(settings, cols, rows, u1, v1, x11, y11);
+				evaluateMeshPoint(settings, cols, rows, u0, v1, x01, y01);
 
 				float nx, ny;
 				auto emit = [&](float x, float y, float u, float v)
@@ -658,14 +695,17 @@ void CompositionRenderer::updateActiveCues()
 			cue.thumbnailTime = sourceTime;
 			cue.thumbnailSpacing = jmax(0.35, clip->clipDuration / 36.0);
 			const WeakReference<VideoLayerClip> clipRef(clip);
-			VideoLayer* layerPtr = &layer;
-			cue.cacheThumbnail = [clipRef, filePath, sourceTime, layerPtr, thumbnailOnly](const Image& image)
+			const WeakReference<Inspectable> layerRef(&layer);
+			cue.cacheThumbnail = [clipRef, filePath, sourceTime, layerRef, thumbnailOnly](const Image& image)
 			{
 				if (auto* liveClip = clipRef.get(); liveClip != nullptr && liveClip->filePath->stringValue() == filePath)
 				{
 					liveClip->cacheThumbnail(sourceTime, image);
 					if (thumbnailOnly)
-						layerPtr->finishProbePoster(liveClip);
+					{
+						if (auto* liveLayer = dynamic_cast<VideoLayer*>(layerRef.get()))
+							liveLayer->finishProbePoster(liveClip);
+					}
 				}
 			};
 		}
@@ -676,11 +716,15 @@ void CompositionRenderer::updateActiveCues()
 	{
 		for (auto* seq : sm->items) // top-most sequence first
 		{
-			if (seq == nullptr || seq->layerManager == nullptr || !seq->enabled->boolValue()) continue;
+			if (seq == nullptr || seq->isClearing || seq->isBeingDestroyed
+				|| seq->layerManager == nullptr || !seq->enabled->boolValue())
+				continue;
 			for (auto* layer : seq->layerManager->items) // top-most track first
 			{
 				auto* video = dynamic_cast<VideoLayer*>(layer);
-				if (video == nullptr || !video->enabled->boolValue()) continue;
+				if (video == nullptr || video->isClearing || video->isBeingDestroyed
+					|| !video->enabled->boolValue())
+					continue;
 				auto* chataigneLayer = dynamic_cast<ChataigneVideoLayer*>(video);
 				const float layerAlpha = chataigneLayer != nullptr ? chataigneLayer->alpha->floatValue() : 1.0f;
 				const uint64_t outputId = chataigneLayer != nullptr ? chataigneLayer->videoRouteId.load(std::memory_order_relaxed) : 0;
@@ -740,6 +784,16 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 	{
 		VideoPlayerEngine* engine = c.engine;
 		if (engine == nullptr) continue;
+
+		// Only skip engines that are truly torn down (unload cleared the path).
+		// After unload→load, shutdown flags can still be set until loadfile runs;
+		// skipping those blocked setupGL and left Composition on the test card.
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+		{
+			if (mpv->getFilePath().isEmpty()
+				&& (mpv->isShuttingDown() || mpv->isShutdownComplete()))
+				continue;
+		}
 
 		// First time the holder context exists : create the engine's GL renderer.
 		// MPVPlayer::setupGL internally triggers the pending file load.
@@ -1130,11 +1184,14 @@ void CompositionRenderer::prepareDeferredPlayerGL()
 {
 	auto* sm = ChataigneSequenceManager::getInstanceWithoutCreating();
 	if (sm == nullptr) return;
+	if (Engine::mainEngine != nullptr && Engine::mainEngine->isClearing) return;
 
 	auto trySetup = [](VideoPlayerEngine* engine)
 	{
 		if (engine == nullptr) return;
 		if (engine->getFilePath().isEmpty()) return;
+		// Do not gate setupGL on shutdown flags: a pending load after unload must
+		// still create the render context (flags are cleared in load/loadFile).
 		if (!engine->isGLInit())
 			engine->setupGL();
 		// Pump mpv advanced-control even before FILE_LOADED, otherwise the
@@ -1146,11 +1203,13 @@ void CompositionRenderer::prepareDeferredPlayerGL()
 
 	for (auto* seq : sm->items)
 	{
-		if (seq == nullptr || seq->layerManager == nullptr) continue;
+		if (seq == nullptr || seq->isClearing || seq->isBeingDestroyed
+			|| seq->layerManager == nullptr)
+			continue;
 		for (auto* layer : seq->layerManager->items)
 		{
 			auto* video = dynamic_cast<VideoLayer*>(layer);
-			if (video == nullptr) continue;
+			if (video == nullptr || video->isClearing || video->isBeingDestroyed) continue;
 			trySetup(video->moviePlayer.get());
 			trySetup(video->overlapPlayer.get());
 		}
@@ -1171,9 +1230,17 @@ void CompositionRenderer::renderFrame()
 
 	renderLayers(cues);
 
-	const juce::ScopedLock l(surfacesLock);
-	for (int i = 0; i < shownSurfaces.size(); ++i)
-		if (CompositionSurface* s = shownSurfaces[i])
+	// Copy under the lock, then release before compositing/readback. Holding
+	// surfacesLock across glReadPixels deadlocks the message thread when a
+	// video layer/Spout surface is deleted (hideGL waits on the same lock) —
+	// UI freeze requiring force-quit.
+	Array<CompositionSurface*> surfaces;
+	{
+		const juce::ScopedLock l(surfacesLock);
+		surfaces.addArray(shownSurfaces);
+	}
+	for (int i = 0; i < surfaces.size(); ++i)
+		if (CompositionSurface* s = surfaces[i])
 			s->renderSurfaceGL(cues);
 }
 
@@ -1447,6 +1514,12 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 
 		VideoPlayerEngine* engine = cue.engine;
 		if (engine == nullptr || !engine->isGLInit() || !engine->isFileLoaded()) continue;
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+		{
+			if (mpv->getFilePath().isEmpty()
+				&& (mpv->isShuttingDown() || mpv->isShutdownComplete()))
+				continue;
+		}
 
 		const int vw = engine->getVideoWidth();
 		const int vh = engine->getVideoHeight();
