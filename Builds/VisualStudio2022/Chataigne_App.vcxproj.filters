@@ -10637,6 +10637,9 @@
     <None Include="..\..\Resources\Modules\Buttplug.png">
       <Filter>Chataigne\Resources\Modules</Filter>
     </None>
+    <None Include="..\..\Resources\Modules\CLX.png">
+      <Filter>Chataigne\Resources\Modules</Filter>
+    </None>
     <None Include="..\..\Resources\Modules\DLight.png">
       <Filter>Chataigne\Resources\Modules</Filter>
     </None>

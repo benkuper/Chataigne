@@ -153,6 +153,7 @@
 		074C067EBC69776F87BBCDD0 /* FFTAnalyzerEditor.h */ /* FFTAnalyzerEditor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = FFTAnalyzerEditor.h; path = ../../Source/Module/modules/audio/analysis/ui/FFTAnalyzerEditor.h; sourceTree = SOURCE_ROOT; };
 		07A4507A3274C8FE3BFC2F72 /* StreamDeckPlusXL.cpp */ /* StreamDeckPlusXL.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StreamDeckPlusXL.cpp; path = ../../Source/Module/modules/controller/streamdeck/models/StreamDeckPlusXL.cpp; sourceTree = SOURCE_ROOT; };
 		07AB011925F95832C5B2D642 /* TCPServerModule.h */ /* TCPServerModule.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = TCPServerModule.h; path = ../../Source/Module/modules/tcp/tcpserver/TCPServerModule.h; sourceTree = SOURCE_ROOT; };
+		07B784E1711B19E1DEC8A013 /* CLX.png */ /* CLX.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = CLX.png; path = ../../Resources/Modules/CLX.png; sourceTree = SOURCE_ROOT; };
 		0835723566717978DA39C93A /* ConductorCue.cpp */ /* ConductorCue.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ConductorCue.cpp; path = ../../Source/Common/Processor/Conductor/ConductorCue.cpp; sourceTree = SOURCE_ROOT; };
 		09D731B4973F768408B87E52 /* CVValuesEvaluator.h */ /* CVValuesEvaluator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = CVValuesEvaluator.h; path = ../../Source/TimeMachine/Sequence/layers/cvvalues/CVValuesEvaluator.h; sourceTree = SOURCE_ROOT; };
 		09E3B9DC39267AB5D9BAD384 /* StateTransition.cpp */ /* StateTransition.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StateTransition.cpp; path = ../../Source/StateMachine/Transition/StateTransition.cpp; sourceTree = SOURCE_ROOT; };
@@ -1968,6 +1969,7 @@
 				ABA1EF387AE0BA1B4D6B0FCD,
 				6C76365E6A0B310E2734B571,
 				8C8099BE9B4E2B85CB08A13E,
+				07B784E1711B19E1DEC8A013,
 				5E64FD363DAEBC97B49C0E98,
 				068D5BDCBB49D14D8C13012E,
 				03604E35EB545B6D105D7C32,
@@ -4057,7 +4059,7 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.6b2",
+					"JUCE_APP_VERSION=1.10.6b3",
 					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
@@ -4141,7 +4143,7 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.6b2",
+					"JUCE_APP_VERSION=1.10.6b3",
 					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
@@ -4276,7 +4278,7 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.6b2",
+					"JUCE_APP_VERSION=1.10.6b3",
 					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
@@ -4359,7 +4361,7 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_F6D2F4CF=1",
-					"JUCE_APP_VERSION=1.10.6b2",
+					"JUCE_APP_VERSION=1.10.6b3",
 					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
