@@ -52,6 +52,40 @@ write_sources() {
     done > "$sources"
 }
 
+newest_common_version() {
+    local available candidate best='' package
+    available=$(apt-cache "${apt_options[@]}" madison "$1" | awk '{print $3}' | LC_ALL=C sort -u)
+    for package in "${@:2}"; do
+        available=$(LC_ALL=C comm -12 <(printf '%s\n' "$available") \
+            <(apt-cache "${apt_options[@]}" madison "$package" | awk '{print $3}' | LC_ALL=C sort -u))
+    done
+    for candidate in $available; do
+        if [[ -z "$best" ]] || dpkg --compare-versions "$candidate" gt "$best"; then
+            best=$candidate
+        fi
+    done
+    if [[ -z "$best" ]]; then
+        apt-cache "${apt_options[@]}" policy "$@" >&2
+        echo "::error::No shared Ubuntu package version for $*" >&2
+        return 1
+    fi
+    printf '%s\n' "$best"
+}
+
+resolve_build_packages() {
+    local dbus_version headers_version package
+    local dbus_packages=(dbus:amd64 libdbus-1-3:amd64 "libdbus-1-3:$target_arch" "libdbus-1-dev:$target_arch")
+    local headers_packages=(linux-libc-dev:amd64 "linux-libc-dev:$target_arch")
+    # Live mirrors can expose security updates for one architecture first.
+    # Resolve the shared versions before asking APT to co-install each pair.
+    dbus_version=$(newest_common_version "${dbus_packages[@]}") || return
+    headers_version=$(newest_common_version "${headers_packages[@]}") || return
+    planned_packages=("${packages[@]}")
+    for package in "${dbus_packages[@]}"; do planned_packages+=("$package=$dbus_version"); done
+    for package in "${headers_packages[@]}"; do planned_packages+=("$package=$headers_version"); done
+    echo "Matched amd64/$target_arch DBus $dbus_version and Linux headers $headers_version."
+}
+
 prepare_downloads() {
     local mode=$1
     write_sources "$mode"
@@ -60,7 +94,8 @@ prepare_downloads() {
     # Run the timeout as root so it also stops APT itself and releases its
     # locks. Timing out sudo from the outside can leave its child running.
     sudo timeout --kill-after=10s 3m apt-get "${apt_options[@]}" --error-on=any update || return
-    sudo timeout --kill-after=10s 12m apt-get "${apt_options[@]}" -y --download-only install "${packages[@]}" || return
+    resolve_build_packages || return
+    sudo timeout --kill-after=10s 12m apt-get "${apt_options[@]}" -y --allow-downgrades --download-only install "${planned_packages[@]}" || return
     printf '%s\n' "$mode" > "$cache_dir/source"
 }
 
@@ -74,7 +109,8 @@ if [[ "$cached_source" == snapshot || "$cached_source" == live ]]; then
     write_sources "$cached_source"
     # The runner image can change or a cache can be incomplete. Test the plan
     # locally before deciding to skip both the package index and archive fetches.
-    if apt_plan=$(sudo apt-get "${apt_options[@]}" -y --download-only --print-uris install "${packages[@]}") \
+    if resolve_build_packages \
+        && apt_plan=$(sudo apt-get "${apt_options[@]}" -y --allow-downgrades --download-only --print-uris install "${planned_packages[@]}") \
         && ! grep -q "^'" <<< "$apt_plan"; then
         echo "Reusing cached $target_arch APT indexes and packages ($cached_source)."
         apt_cache_ready=true
@@ -90,7 +126,7 @@ if [[ "$apt_cache_ready" == false ]]; then
     fi
 fi
 
-sudo apt-get "${apt_options[@]}" -y --no-download install "${packages[@]}"
+sudo apt-get "${apt_options[@]}" -y --allow-downgrades --no-download install "${planned_packages[@]}"
 
 # The Actions cache runs unprivileged. Save complete indexes and packages
 # without APT's locks or interrupted downloads.
