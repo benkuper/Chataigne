@@ -39,14 +39,18 @@ for package in libasound2-dev libjack-jackd2-dev libfreetype6-dev libx11-dev \
 done
 
 write_sources() {
-    local mode=$1 suite
+    local mode=$1 suite native_mirror
     local keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
     for suite in jammy jammy-updates jammy-security; do
         if [[ "$mode" == snapshot ]]; then
             printf 'deb [arch=amd64,%s signed-by=%s] https://snapshot.ubuntu.com/ubuntu/%s %s main universe\n' \
                 "$target_arch" "$keyring" "$snapshot" "$suite"
         else
-            printf 'deb [arch=amd64 signed-by=%s] https://archive.ubuntu.com/ubuntu %s main universe\n' "$keyring" "$suite"
+            native_mirror=archive.ubuntu.com
+            # Use the security origin rather than a potentially lagging copy
+            # on the regular archive mirror.
+            if [[ "$suite" == jammy-security ]]; then native_mirror=security.ubuntu.com; fi
+            printf 'deb [arch=amd64 signed-by=%s] https://%s/ubuntu %s main universe\n' "$keyring" "$native_mirror" "$suite"
             printf 'deb [arch=%s signed-by=%s] https://ports.ubuntu.com/ubuntu-ports %s main universe\n' "$target_arch" "$keyring" "$suite"
         fi
     done > "$sources"
@@ -93,7 +97,12 @@ prepare_downloads() {
     # On live mirrors APT still enforces exact matching for Multi-Arch: same.
     # Run the timeout as root so it also stops APT itself and releases its
     # locks. Timing out sudo from the outside can leave its child running.
-    sudo timeout --kill-after=10s 3m apt-get "${apt_options[@]}" --error-on=any update || return
+    if ! sudo timeout --kill-after=10s 3m apt-get "${apt_options[@]}" --error-on=any update; then
+        # A mirror may briefly serve indexes from different sync points.
+        # Retry the signed index transaction once, only on the live fallback.
+        [[ "$mode" == live ]] || return 1
+        sudo timeout --kill-after=10s 2m apt-get "${apt_options[@]}" --error-on=any update || return
+    fi
     resolve_build_packages || return
     sudo timeout --kill-after=10s 12m apt-get "${apt_options[@]}" -y --allow-downgrades --download-only install "${planned_packages[@]}" || return
     printf '%s\n' "$mode" > "$cache_dir/source"
