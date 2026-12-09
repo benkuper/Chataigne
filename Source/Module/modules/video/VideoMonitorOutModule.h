@@ -40,23 +40,31 @@ public:
 	void mouseDown(const juce::MouseEvent& e) override;
 	void mouseDrag(const juce::MouseEvent& e) override;
 	void mouseUp(const juce::MouseEvent& e) override;
+	bool keyPressed(const juce::KeyPress& key) override;
 
 	// Pushes the module's Test Card / Edge Feather / warp parameters into the surface.
 	void updateSettings();
 	void updateEditInteraction();
+	void stopPresentation();
 
 private:
-	void updateMonitorResolution();
+	void updateMonitorResolution(CompositionRenderer::SceneSettings& scene) const;
 	int hitTestHandle(juce::Point<float> localPos) const;
 	void applyHandleDrag(int handleIndex, juce::Point<float> localPos);
 	juce::Point<float> handlePositionNorm(int handleIndex) const;
 	juce::Point<float> handleDisplayPos(int handleIndex) const;
 	int handleCount() const;
+	bool isEditingMesh() const;
 
 	VideoMonitorOutModule* module;
-	CompositionRenderer::CompositionSurface* surface = nullptr;
+	CompositionRenderer::CompositionSurface::Ptr surface;
 
 	int dragHandle = -1;
+	juce::Point<float> dragStartPoint;
+	juce::Point<float> dragStartPosition;
+	int dragHandleCount = 0;
+	int dragMeshColumns = 0;
+	bool dragIsMesh = false;
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VideoMonitorOutWindow)
 };
@@ -110,7 +118,7 @@ public:
 	std::unique_ptr<VideoMonitorOutWindow> window;
 
 	void closeVideoOutputWindow();
-	void releaseKioskIfOwned();
+	void destroyWindow();
 	void resetCornerParams();
 	void resetMeshPoints();
 	void ensureMeshInitialized();

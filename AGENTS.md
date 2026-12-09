@@ -17,3 +17,8 @@
 - Upload both files through the SFTP profile in `site/.vscode/sftp.json`, preserving their paths relative to `site` under its configured remote root. Keep credentials private, upload only these two files, and verify the remote contents.
 - Preserve unrelated work and existing tags; do not force-push, change CI dependency strategy, or force-add the ignored website/credential tree. If the personal skill is unavailable, follow this workflow directly.
 - Keep the entire `site/` tree local-only and ignored, including both release metadata files. Never stage or commit files beneath `site/`; freeze validated metadata snapshots outside the repository for SFTP upload.
+
+## Local build cleanup
+
+- Before pushing a new beta or committing or pushing all changes, inspect `Binaries/` and `Builds/` for obsolete local exports, validation builds, and compiler/linker intermediates. Reclaim space by deleting confirmed disposable, ignored outputs. Preserve configured exporter projects, dependencies, source files, fixtures, and the active local Debug and Release builds.
+- Verify every deletion target is inside the checkout, contains no tracked files, and is not in use. Skip reparse points and uncertain files. Do not blanket-clean ignored files or touch `site/`, the shared JUCE checkout, or other worktrees. Report what was removed and the approximate space recovered.

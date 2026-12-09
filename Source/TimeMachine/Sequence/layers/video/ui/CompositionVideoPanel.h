@@ -27,7 +27,7 @@ public:
 
 	static ShapeShifterContent* create(const String& contentName) { return new CompositionVideoPanel(contentName); }
 
-	CompositionRenderer::CompositionSurface* surface = nullptr;
+	CompositionRenderer::CompositionSurface::Ptr surface;
 	ComboBox outputChooser;
 
 	void paint(juce::Graphics& g) override;

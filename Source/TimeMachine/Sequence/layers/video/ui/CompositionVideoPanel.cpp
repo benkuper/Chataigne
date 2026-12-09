@@ -42,11 +42,11 @@ CompositionVideoPanel::CompositionVideoPanel(const String& contentName) :
 	outputChooser.addListener(this);
 	addAndMakeVisible(outputChooser);
 
-	surface = new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance());
-	addAndMakeVisible(surface);
+	surface = CompositionRenderer::CompositionSurface::create(VideoGLContext::getInstance(),
+		CompositionRenderer::CompositionSurface::Presentation::display);
+	addAndMakeVisible(*surface);
 	surface->setWantsKeyboardFocus(false);
 	surface->setInterceptsMouseClicks(false, false);
-	surface->settings.blackBackground = true;
 	surface->lockOutputFilter = true;
 	surface->outputFilter = 0;
 
@@ -71,8 +71,8 @@ CompositionVideoPanel::~CompositionVideoPanel()
 	if (surface != nullptr)
 	{
 		surface->hideGL();
-		delete surface;
-		surface = nullptr;
+		removeChildComponent(surface.get());
+		surface.reset();
 	}
 }
 
@@ -287,7 +287,8 @@ void CompositionVideoPanel::syncSelectedOutputLook()
 {
 	if (surface == nullptr) return;
 
-	auto& s = surface->settings;
+	CompositionRenderer::SceneSettings s;
+	s.blackBackground = true;
 	const uint64_t route = surface->outputFilter;
 	int outW = 0, outH = 0;
 	const bool haveSize = resolveSelectedOutputSize(outW, outH);
@@ -303,7 +304,7 @@ void CompositionVideoPanel::syncSelectedOutputLook()
 					monitor->applyOutputLookTo(s);
 					s.testCardMonitorWidth = haveSize ? outW : 0;
 					s.testCardMonitorHeight = haveSize ? outH : 0;
-					s.blackBackground = true;
+					surface->setSceneSettings(s);
 					return;
 				}
 			}
@@ -311,15 +312,10 @@ void CompositionVideoPanel::syncSelectedOutputLook()
 			if (auto* omt = dynamic_cast<OMTOutModule*>(module))
 			{
 				if (omt->routeId != route) continue;
-				s.cornerCorrection = false;
-				s.meshWarp = false;
-				s.meshPointsValid = false;
-				s.resetCorners();
-				s.featherEnabled = false;
 				s.testCard = omt->testCard != nullptr && omt->testCard->boolValue();
 				s.testCardMonitorWidth = haveSize ? outW : 0;
 				s.testCardMonitorHeight = haveSize ? outH : 0;
-				s.blackBackground = true;
+				surface->setSceneSettings(s);
 				return;
 			}
 
@@ -328,15 +324,10 @@ void CompositionVideoPanel::syncSelectedOutputLook()
 				for (auto* output : ndi->outputs.items)
 				{
 					if (output == nullptr || output->routeId != route) continue;
-					s.cornerCorrection = false;
-					s.meshWarp = false;
-					s.meshPointsValid = false;
-					s.resetCorners();
-					s.featherEnabled = false;
 					s.testCard = output->testCard != nullptr && output->testCard->boolValue();
 					s.testCardMonitorWidth = haveSize ? outW : 0;
 					s.testCardMonitorHeight = haveSize ? outH : 0;
-					s.blackBackground = true;
+					surface->setSceneSettings(s);
 					return;
 				}
 			}
@@ -344,12 +335,5 @@ void CompositionVideoPanel::syncSelectedOutputLook()
 	}
 
 	// None / unknown: flat composite, no overlay.
-	s.cornerCorrection = false;
-	s.meshWarp = false;
-	s.meshPointsValid = false;
-	s.resetCorners();
-	s.featherEnabled = false;
-	s.testCard = false;
-	s.testCardMonitorWidth = 0;
-	s.testCardMonitorHeight = 0;
+	surface->setSceneSettings(s);
 }

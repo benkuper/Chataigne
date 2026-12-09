@@ -1,6 +1,7 @@
 #include "MainIncludes.h"
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "TimeMachine/Sequence/layers/video/MPVPlayer.h"
+#include "TimeMachine/Sequence/layers/video/ui/CompositionRenderer.h"
 #include "Common/Command/BaseCommandHandler.h"
 #include "Module/ModuleCommandTester.h"
 #include <iostream>
@@ -32,6 +33,25 @@ static void pumpMessages(int milliseconds)
         { TranslateMessage(&message); DispatchMessage(&message); }
         Thread::sleep(1);
     } while (Time::getMillisecondCounterHiRes() < end);
+}
+
+static void testVideoSurfaceRetirement()
+{
+    auto surface = CompositionRenderer::CompositionSurface::create(nullptr);
+    juce::Component::SafePointer<CompositionRenderer::CompositionSurface> component(surface.get());
+    surface->showGL();
+    auto renderSnapshot = surface;
+
+    surface->hideGL();
+    surface.reset();
+    check(component != nullptr, "closing a video surface keeps a pending render snapshot alive");
+
+    std::thread render([snapshot = std::move(renderSnapshot)]() mutable { snapshot.reset(); });
+    render.join();
+    check(component != nullptr, "the render thread does not destroy the JUCE component");
+
+    pumpMessages(30);
+    check(component == nullptr, "the message thread retires the closed video surface");
 }
 
 struct CallbackListener : ParameterListener
@@ -387,6 +407,7 @@ int main(int argc, char** argv)
             testDashboardMenuLifetime();
             testAudioModuleDestruction();
             testAudioCommandTeardown();
+            testVideoSurfaceRetirement();
             testPresetInterpolation();
             std::cout << "Crash lifetime regression tests passed\n";
         }

@@ -150,7 +150,7 @@ void NDIOutModule::updateOutput()
             auto& surface = surfaces[c.id];
             if (surface == nullptr)
             {
-                surface.reset(new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance()));
+                surface = CompositionRenderer::CompositionSurface::create(VideoGLContext::getInstance());
                 surface->outputFilter = c.id;
                 surface->lockOutputFilter = true;
                 surface->setInterceptsMouseClicks(false, false);
@@ -172,7 +172,7 @@ void NDIOutModule::updateOutput()
                     settings.testCard = output->testCard->boolValue();
                     break;
                 }
-            surface->settings = settings;
+            surface->setSceneSettings(settings);
             surface->showGL();
         }
 

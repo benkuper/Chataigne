@@ -20,10 +20,47 @@
 #include <cstring>
 #include <cmath>
 #include <memory>
+#include <tuple>
 #include <utility>
 
 using namespace juce;
 using namespace juce::gl;
+
+#if JUCE_WINDOWS
+namespace
+{
+	// JUCE's Windows software window uses opaque, four-byte RGB pixels on
+	// 32-bit desktops. Expose the composed BGRA frame as that same format
+	// without copying or blending its unused alpha byte.
+	class OpaqueDisplayImage final : public ImagePixelData
+	{
+	public:
+		explicit OpaqueDisplayImage(Image source)
+			: ImagePixelData(Image::RGB, source.getWidth(), source.getHeight()), frame(std::move(source)) {}
+
+		std::unique_ptr<LowLevelGraphicsContext> createLowLevelContext() override
+		{
+			return std::make_unique<LowLevelGraphicsSoftwareRenderer>(Image(*this));
+		}
+
+		Ptr clone() override { return new OpaqueDisplayImage(frame.createCopy()); }
+		std::unique_ptr<ImageType> createType() const override { return std::make_unique<SoftwareImageType>(); }
+
+		void initialiseBitmapData(Image::BitmapData& bitmap, int x, int y, Image::BitmapData::ReadWriteMode mode) override
+		{
+			Image::BitmapData pixels(frame, x, y, bitmap.width, bitmap.height, mode);
+			bitmap.data = pixels.data;
+			bitmap.size = pixels.size;
+			bitmap.lineStride = pixels.lineStride;
+			bitmap.pixelStride = pixels.pixelStride;
+			bitmap.pixelFormat = Image::RGB;
+			bitmap.dataReleaser = std::move(pixels.dataReleaser);
+		}
+	private:
+		Image frame;
+	};
+}
+#endif
 
 // ==============================================================================
 // GL program (one shared program, all contexts share GL objects)
@@ -583,12 +620,14 @@ namespace
 	struct LayerFBO
 	{
 		OpenGLFrameBuffer fbo;
+		uint64_t frameId = 0;
 		const VideoLayerClip* thumbnailClip = nullptr;
 		double lastThumbnailRequestTime = -1.0;
 		String lastLoadedPath;
 	};
 
 	std::map<VideoPlayerEngine*, std::unique_ptr<LayerFBO>> layerFBOs;
+	uint64_t nextLayerFrameId = 0; // holder GL thread only
 	CriticalSection layerFBOLock;
 	Array<CompositionRenderer::Cue> activeCues;
 	CriticalSection activeCuesLock;
@@ -788,7 +827,8 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 		// Only skip engines that are truly torn down (unload cleared the path).
 		// After unload→load, shutdown flags can still be set until loadfile runs;
 		// skipping those blocked setupGL and left Composition on the test card.
-		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+		auto* mpv = dynamic_cast<MPVPlayer*>(engine);
+		if (mpv != nullptr)
 		{
 			if (mpv->getFilePath().isEmpty()
 				&& (mpv->isShuttingDown() || mpv->isShutdownComplete()))
@@ -806,34 +846,47 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 		// Windows can stay blank forever after "Deferring loadfile until GL is ready".
 		if (!engine->isFileLoaded())
 		{
-			if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+			if (mpv != nullptr)
 				mpv->tickGL();
 			continue;
 		}
 
 		const int w = engine->getVideoWidth();
 		const int h = engine->getVideoHeight();
-		if (w <= 0 || h <= 0) continue;
+		if (w <= 0 || h <= 0)
+		{
+			if (mpv != nullptr)
+				mpv->tickGL();
+			continue;
+		}
 
 		const ScopedLock l(layerFBOLock);
 
 		std::unique_ptr<LayerFBO>& entry = layerFBOs[engine];
 		if (entry == nullptr) entry.reset(new LayerFBO());
 
-		if (entry->fbo.getTextureID() == 0 || entry->fbo.getWidth() != w || entry->fbo.getHeight() != h
-			|| entry->lastLoadedPath != c.filePath)
+		const bool needsNewFBO = entry->fbo.getTextureID() == 0 || entry->fbo.getWidth() != w
+			|| entry->fbo.getHeight() != h || entry->lastLoadedPath != c.filePath;
+		if (needsNewFBO)
 		{
 			entry->lastLoadedPath = c.filePath;
 			entry->thumbnailClip = nullptr;
 			entry->lastThumbnailRequestTime = -1.0;
+			entry->frameId = 0;
 			entry->fbo.release();
 			entry->fbo.initialise(VideoGLContext::getInstance()->context, w, h);
 		}
 
-		// Always render while the engine is active. Skipping renderGL during seek
-		// (hold-frame) stopped mpv swap/update and froze video for ~1–2s while
-		// CoreAudio kept going — matching "few frames, freeze, then audio hitch".
-		engine->renderGL(entry->fbo);
+		// Keep pumping mpv during seeks and pauses, but reuse the last texture
+		// when there is no new frame instead of redrawing the video at 60 Hz.
+		if (entry->fbo.getTextureID() == 0) continue;
+		if (mpv == nullptr)
+		{
+			engine->renderGL(entry->fbo);
+			entry->frameId = ++nextLayerFrameId;
+		}
+		else if (mpv->renderFrameGL(entry->fbo, needsNewFBO || entry->frameId == 0))
+			entry->frameId = ++nextLayerFrameId;
 
 		// Never glReadPixels during playback: a full-res readback on the holder
 		// GL thread stalls compositing (video freezes, audio continues, then both
@@ -1174,10 +1227,12 @@ namespace TestCard
 
 namespace
 {
-	// Surfaces currently shown by a panel/window (message thread may add/remove,
-	// holder GL thread composites them under the same lock).
-	juce::Array<CompositionRenderer::CompositionSurface*> shownSurfaces;
+	// The registry doesn't own Components. Each render takes a strong
+	// snapshot so closing an output never waits for a GL readback.
+	std::vector<std::weak_ptr<CompositionRenderer::CompositionSurface>> shownSurfaces;
 	juce::CriticalSection surfacesLock;
+	std::vector<std::unique_ptr<CompositionRenderer::CompositionSurface>> retiredSurfaces;
+	juce::CriticalSection retiredSurfacesLock;
 }
 
 void CompositionRenderer::prepareDeferredPlayerGL()
@@ -1230,18 +1285,46 @@ void CompositionRenderer::renderFrame()
 
 	renderLayers(cues);
 
-	// Copy under the lock, then release before compositing/readback. Holding
-	// surfacesLock across glReadPixels deadlocks the message thread when a
-	// video layer/Spout surface is deleted (hideGL waits on the same lock) —
-	// UI freeze requiring force-quit.
-	Array<CompositionSurface*> surfaces;
+	Array<CompositionSurface::Ptr> surfaces;
 	{
 		const juce::ScopedLock l(surfacesLock);
-		surfaces.addArray(shownSurfaces);
+		for (const auto& entry : shownSurfaces)
+			if (auto surface = entry.lock())
+				surfaces.add(std::move(surface));
 	}
-	for (int i = 0; i < surfaces.size(); ++i)
-		if (CompositionSurface* s = surfaces[i])
-			s->renderSurfaceGL(cues);
+	for (const auto& surface : surfaces)
+		surface->renderSurfaceGL(cues);
+}
+
+void CompositionRenderer::drainRetiredSurfaces()
+{
+	std::vector<std::unique_ptr<CompositionSurface>> surfaces;
+	{
+		const ScopedLock lock(retiredSurfacesLock);
+		surfaces.swap(retiredSurfaces);
+	}
+}
+
+CompositionRenderer::CompositionSurface::Ptr CompositionRenderer::CompositionSurface::create(VideoGLContext* holder, Presentation mode)
+{
+	auto surface = Ptr(new CompositionSurface(holder, mode), [](CompositionSurface* s)
+	{
+		auto* mm = MessageManager::getInstanceWithoutCreating();
+		if (mm != nullptr && !mm->isThisTheMessageThread())
+		{
+			// The renderer can drop the last reference after the UI closed.
+			// Hand ownership back to the message thread for JUCE destruction.
+			{
+				const ScopedLock lock(retiredSurfacesLock);
+				retiredSurfaces.emplace_back(s);
+			}
+			MessageManager::callAsync([] { drainRetiredSurfaces(); });
+			return;
+		}
+		delete s;
+	});
+	surface->self = surface;
+	return surface;
 }
 
 CompositionRenderer::CompositionSurface::CompositionSurface(VideoGLContext* holder, Presentation mode) :
@@ -1256,17 +1339,23 @@ CompositionRenderer::CompositionSurface::CompositionSurface(VideoGLContext* hold
 CompositionRenderer::CompositionSurface::~CompositionSurface()
 {
 	hideGL();
-	releaseTestCardTextures();
+	// No render snapshot can still be using these targets. Don't delete GPU
+	// objects on the message thread or block the message thread waiting for GL.
+	if (auto* holder = VideoGLContext::getInstanceWithoutCreating(); glTargets != nullptr && holder != nullptr
+		&& holder == vidHolder && holder->getRawContext() != nullptr)
+	{
+		auto retired = std::shared_ptr<GLTargets>(std::move(glTargets));
+		holder->callOnGLThread([retired](OpenGLContext&) { retired->release(); }, false);
+	}
 }
 
 void CompositionRenderer::CompositionSurface::showGL()
 {
-	if (isShown) return;
-	isShown = true;
+	if (isShown.exchange(true)) return;
 
 	{
 		const ScopedLock l(surfacesLock);
-		shownSurfaces.addIfNotAlreadyThere(this);
+		shownSurfaces.push_back(self);
 	}
 
 	if (uiRepaintEnabled && presentation == Presentation::buffered)
@@ -1275,50 +1364,42 @@ void CompositionRenderer::CompositionSurface::showGL()
 
 void CompositionRenderer::CompositionSurface::hideGL()
 {
-	if (!isShown) return;
-	isShown = false;
+	if (!isShown.exchange(false)) return;
 
 	stopTimer();
 
 	{
 		const ScopedLock l(surfacesLock);
-		shownSurfaces.removeAllInstancesOf(this);
+		shownSurfaces.erase(std::remove_if(shownSurfaces.begin(), shownSurfaces.end(), [this](const auto& entry)
+		{
+			return entry.expired() || (!entry.owner_before(self) && !self.owner_before(entry));
+		}), shownSurfaces.end());
 	}
 
 	cancelPendingUpdate();
 }
 
-void CompositionRenderer::CompositionSurface::releaseTestCardTextures()
+void CompositionRenderer::CompositionSurface::GLTargets::release()
 {
-	if (juce::OpenGLContext::getCurrentContext() == nullptr) return;
-
-	const auto drop = [] (GLuint& t)
-	{
-		if (t != 0) { glDeleteTextures (1, &t); t = 0; }
-	};
-
-	drop (testCardStaticTexture);
-	drop (testCardSweepTexture);
-	drop (testCardClockTexture);
-
-	testCardStaticWidth = 0;
-	testCardStaticHeight = 0;
-	testCardStaticLabel.clear();
-
-	testCardClockWidth = 0;
-	testCardClockHeight = 0;
-	testCardClockLabel.clear();
+	pingFB.release();
+	pongFB.release();
+	const GLuint textures[] { testCardStaticTexture, testCardSweepTexture, testCardClockTexture };
+	glDeleteTextures(3, textures);
+	testCardStaticTexture = testCardSweepTexture = testCardClockTexture = 0;
 }
 
 // Holder GL thread : bakes the static part of the card once, then composites the
 // diagonal white sweep and the clock over it on every frame.
-void CompositionRenderer::CompositionSurface::renderTestCardGL(OpenGLFrameBuffer*& src,
+void CompositionRenderer::CompositionSurface::renderTestCardGL(const SceneSettings& scene, OpenGLFrameBuffer*& src,
 	OpenGLFrameBuffer& ping, OpenGLFrameBuffer& pong, int w, int h)
 {
+	auto& testCardStaticTexture = glTargets->testCardStaticTexture;
+	auto& testCardSweepTexture = glTargets->testCardSweepTexture;
+	auto& testCardClockTexture = glTargets->testCardClockTexture;
 	if (w <= 0 || h <= 0) return;
 
-	const String resolution = settings.testCardMonitorWidth > 0 && settings.testCardMonitorHeight > 0
-		? String (settings.testCardMonitorWidth) + " x " + String (settings.testCardMonitorHeight)
+	const String resolution = scene.testCardMonitorWidth > 0 && scene.testCardMonitorHeight > 0
+		? String (scene.testCardMonitorWidth) + " x " + String (scene.testCardMonitorHeight)
 		: String (w) + " x " + String (h);
 
 	// JUCE ARGB images are stored premultiplied as BGRA on little-endian, so a
@@ -1411,26 +1492,53 @@ void CompositionRenderer::CompositionSurface::renderTestCardGL(OpenGLFrameBuffer
 
 void CompositionRenderer::CompositionSurface::paint(juce::Graphics& g)
 {
-	g.fillAll(settings.blackBackground ? Colours::black : Colour::greyLevel(0.08f));
 	Image img = getLatestImage();
-
-	if (!img.isValid()) return;
-
-	if (presentation == Presentation::monitor)
+#if JUCE_WINDOWS
+	if (presentation == Presentation::display)
 	{
-		// Monitor readback is bottom-up. Flip at presentation instead of copying
-		// and reversing a full frame on the GL thread.
-		g.drawImageTransformed(img, AffineTransform::scale(
-			(float) getWidth() / img.getWidth(), -(float) getHeight() / img.getHeight())
-			.translated(0.0f, (float) getHeight()));
+		auto& context = g.getInternalContext();
+		const float scale = context.getPhysicalPixelScaleFactor();
+		if (scale > 0.0f && dynamic_cast<LowLevelGraphicsSoftwareRenderer*>(&context) != nullptr)
+		{
+			const auto w = (uint32) std::ceil((float) getWidth() * scale);
+			const auto h = (uint32) std::ceil((float) getHeight() * scale);
+			displayPaintSize.store((uint64_t(w) << 32) | h, std::memory_order_relaxed);
+			if (img.isValid() && img.getWidth() == (int) w && img.getHeight() == (int) h)
+			{
+				// The frame is already at device resolution. Cancel the paint
+				// scale and permit rounding fractional origins to a pixel so the
+				// RGB-to-RGB software renderer can copy complete rows.
+				const Graphics::ScopedSaveState saveState(g);
+				g.setImageResamplingQuality(Graphics::lowResamplingQuality);
+				g.drawImageTransformed(Image(new OpaqueDisplayImage(std::move(img))), AffineTransform::scale(1.0f / scale));
+				return;
+			}
+		}
+		else
+			displayPaintSize.store(0, std::memory_order_relaxed);
 	}
-	else
+#endif
+	if (img.isValid())
 		g.drawImage(img, getLocalBounds().toFloat());
+	else
+		g.fillAll(getSceneSettings().blackBackground ? Colours::black : Colour::greyLevel(0.08f));
+}
+
+void CompositionRenderer::CompositionSurface::setSceneSettings(const SceneSettings& scene)
+{
+	const ScopedLock l(settingsLock);
+	settings = scene;
+}
+
+CompositionRenderer::SceneSettings CompositionRenderer::CompositionSurface::getSceneSettings() const
+{
+	const ScopedLock l(settingsLock);
+	return settings;
 }
 
 void CompositionRenderer::CompositionSurface::resized()
 {
-	// Nothing to do here : the next GL frame picks up the new size.
+	logicalSize.store((uint64_t(uint32(getWidth())) << 32) | uint32(getHeight()), std::memory_order_relaxed);
 }
 
 void CompositionRenderer::CompositionSurface::setReadbackIntervalMs(int ms)
@@ -1466,36 +1574,81 @@ void CompositionRenderer::CompositionSurface::handleAsyncUpdate()
 		repaint();
 }
 
-void CompositionRenderer::CompositionSurface::publishMonitorFrame(int w, int h)
+void CompositionRenderer::CompositionSurface::publishDisplayFrame(int w, int h)
 {
-	// Read straight into the back image. Never overwrite an image that a
-	// paint already acquired, even if it is no longer the published image.
-	if (monitorBackImage.getWidth() != w || monitorBackImage.getHeight() != h
-		|| monitorBackImage.getReferenceCount() != 1)
-		monitorBackImage = Image(Image::ARGB, w, h, false, SoftwareImageType{});
+	const size_t rowBytes = (size_t) w * 4;
+	// Never overwrite an image that a paint already acquired, even if it
+	// is no longer the published image.
+	if (displayBackImage.getWidth() != w || displayBackImage.getHeight() != h
+		|| displayBackImage.getReferenceCount() != 1)
+		displayBackImage = Image(Image::ARGB, w, h, false, SoftwareImageType{});
+
+	const size_t bytes = rowBytes * (size_t) h;
+	if (pixelCapacity < bytes)
+	{
+		pixelBuffer.malloc(bytes);
+		pixelCapacity = bytes;
+	}
+	glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, pixelBuffer.getData());
 
 	{
-		Image::BitmapData pixels(monitorBackImage, Image::BitmapData::writeOnly);
-		jassert(pixels.lineStride == w * 4);
-		glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data);
+		// Flip once here so fullscreen paint can take JUCE's ordinary blit
+		// path rather than performing a transformed draw on the UI thread.
+		Image::BitmapData pixels(displayBackImage, Image::BitmapData::writeOnly);
+		jassert((size_t) pixels.lineStride == rowBytes);
+		for (int y = 0; y < h; ++y)
+			std::memcpy(pixels.getLinePointer(y), pixelBuffer.getData() + (size_t) (h - 1 - y) * rowBytes, rowBytes);
 	}
 
 	{
 		const ScopedLock l(imageLock);
-		std::swap(latestImage, monitorBackImage);
+		std::swap(latestImage, displayBackImage);
 	}
 	// Coalesce if the message thread is busy. Paint always takes the newest
 	// complete frame rather than resampling on an independent 16 ms timer.
 	triggerAsyncUpdate();
 }
 
+static bool sameDisplayScene(const CompositionRenderer::SceneSettings& a, const CompositionRenderer::SceneSettings& b)
+{
+	const auto flags = [](const auto& s)
+	{
+		return std::tie(s.blackBackground, s.testCard, s.featherEnabled, s.cornerCorrection, s.meshWarp);
+	};
+	if (flags(a) != flags(b)) return false;
+	const auto feather = [](const auto& s)
+	{
+		return std::tie(s.featherAmount, s.featherLeft, s.featherRight, s.featherTop, s.featherBottom);
+	};
+	if (a.featherEnabled && feather(a) != feather(b)) return false;
+	if (!a.cornerCorrection && !a.meshWarp) return true;
+	const auto samePoints = [](const auto& x, const auto& y) { return std::equal(std::begin(x), std::end(x), std::begin(y)); };
+	if (!samePoints(a.cornerTL, b.cornerTL) || !samePoints(a.cornerTR, b.cornerTR)
+		|| !samePoints(a.cornerBR, b.cornerBR) || !samePoints(a.cornerBL, b.cornerBL)) return false;
+	return !a.meshWarp || (a.meshWarpMode == b.meshWarpMode && a.meshCols == b.meshCols && a.meshRows == b.meshRows
+		&& a.meshPointsValid == b.meshPointsValid && samePoints(a.meshPoints, b.meshPoints));
+}
+
 void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& cues)
 {
-	const int w = getWidth();
-	const int h = getHeight();
+	if (!isShown.load(std::memory_order_relaxed)) return;
+	const auto size = logicalSize.load(std::memory_order_relaxed);
+	int w = (int) (size >> 32);
+	int h = (int) (uint32) size;
 	if (w <= 0 || h <= 0) return;
+#if JUCE_WINDOWS
+	if (presentation == Presentation::display)
+	{
+		const auto physicalSize = displayPaintSize.load(std::memory_order_relaxed);
+		if (physicalSize != 0)
+		{
+			w = (int) (physicalSize >> 32);
+			h = (int) (uint32) physicalSize;
+		}
+	}
+#endif
 
-	// The monitor follows the holder's own render cadence. A second 16 ms
+	// Displays follow the holder's own render cadence. A second 16 ms
 	// gate here could skip a whole holder frame when two ticks land close.
 	// Buffered outputs retain their independent readback caps.
 	if (presentation == Presentation::buffered)
@@ -1508,46 +1661,25 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 
 	if (vidHolder == nullptr) return;
 
-	{
-		reportedFirstFrame = true;
-	}
-
-	// (Re)size the ping-pong targets to this surface.
-	if (pingFB.getTextureID() == 0 || pingFB.getWidth() != w || pingFB.getHeight() != h)
-	{
-		pingFB.release();
-		pongFB.release();
-		pingFB.initialise(vidHolder->context, w, h);
-		pongFB.initialise(vidHolder->context, w, h);
-	}
-
-	fbWidth = w;
-	fbHeight = h;
-
-	compositorGL.ensure();
-
-	// 1) Clear the first target to the opaque background.
-	bindTarget(pingFB, w, h);
-	Colour bg = settings.blackBackground ? Colours::black : Colour::greyLevel(0.08f);
-	glClearColor(bg.getFloatRed(), bg.getFloatGreen(), bg.getFloatBlue(), 1.0f);
-	glClear(GL_COLOR_BUFFER_BIT);
-
-	// 2) Composite the layers, bottom-most first.
-	OpenGLFrameBuffer* src = &pingFB;
-	OpenGLFrameBuffer* dst = &pongFB;
-
+	const auto scene = getSceneSettings();
+	const auto sequence = sequenceFilter.load(std::memory_order_relaxed);
+	const auto videoLayer = layerFilter.load(std::memory_order_relaxed);
+	const auto destination = outputFilter.load(std::memory_order_relaxed);
+	const auto locked = lockOutputFilter.load(std::memory_order_relaxed);
+	currentLayers.clearQuick();
+	// Collect the visible layer inputs, bottom-most first.
 	for (int i = cues.size() - 1; i >= 0; --i)
 	{
 		const Cue& cue = cues[i];
-		if ((sequenceFilter != nullptr && cue.sequence != sequenceFilter)
-			|| (layerFilter != nullptr && cue.layer != layerFilter))
+		if ((sequence != nullptr && cue.sequence != sequence)
+			|| (videoLayer != nullptr && cue.layer != videoLayer))
 			continue;
-		if (lockOutputFilter)
+		if (locked)
 		{
-			if (outputFilter == 0 || cue.outputId != outputFilter)
+			if (destination == 0 || cue.outputId != destination)
 				continue;
 		}
-		else if (outputFilter != 0 && cue.outputId != outputFilter)
+		else if (destination != 0 && cue.outputId != destination)
 		{
 			continue;
 		}
@@ -1568,13 +1700,15 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		if (vw <= 0 || vh <= 0) continue;
 
 		GLuint layerTex = 0;
+		uint64_t frameId = 0;
 		{
 			const ScopedLock l(layerFBOLock);
 			auto it = layerFBOs.find(engine);
 			if (it == layerFBOs.end()) continue;
 			layerTex = it->second->fbo.getTextureID();
+			frameId = it->second->frameId;
 		}
-		if (layerTex == 0) continue;
+		if (layerTex == 0 || frameId == 0) continue;
 
 		// Transform, exactly like the CPU version : fit-to-screen, then clip scale
 		// and X/Y offset in percent of the surface.
@@ -1584,13 +1718,46 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		float dx = (w - dw) * 0.5f + w * (cue.xPercent / 100.0f);
 		float dy = (h - dh) * 0.5f + h * (cue.yPercent / 100.0f);
 
-		const float u0 = dx / w, v0 = dy / h;
-		const float u1 = (dx + dw) / w, v1 = (dy + dh) / h;
+		currentLayers.add(CompositedLayer{ frameId, layerTex, { dx / w, dy / h, dw / w, dh / h }, cue.opacity, cue.blendMode });
+	}
 
+	// A repeated video frame needs neither another readback nor another
+	// fullscreen paint. Edits, animated test cards and layer changes still
+	// present immediately. Network outputs keep their configured cadence.
+	if (presentation == Presentation::display && hasPublishedDisplayFrame && !scene.testCard
+		&& w == fbWidth && h == fbHeight && currentLayers == publishedLayers && sameDisplayScene(scene, publishedScene))
+		return;
+
+	if (glTargets == nullptr)
+		glTargets = std::make_unique<GLTargets>();
+	auto& pingFB = glTargets->pingFB;
+	auto& pongFB = glTargets->pongFB;
+	if (pingFB.getTextureID() == 0 || pongFB.getTextureID() == 0 || pingFB.getWidth() != w || pingFB.getHeight() != h)
+	{
+		pingFB.release();
+		pongFB.release();
+		if (!pingFB.initialise(vidHolder->context, w, h) || !pongFB.initialise(vidHolder->context, w, h)) return;
+	}
+
+	fbWidth = w;
+	fbHeight = h;
+	compositorGL.ensure();
+
+	// 1) Clear the first target to the opaque background.
+	bindTarget(pingFB, w, h);
+	Colour bg = scene.blackBackground ? Colours::black : Colour::greyLevel(0.08f);
+	glClearColor(bg.getFloatRed(), bg.getFloatGreen(), bg.getFloatBlue(), 1.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+
+	// 2) Composite the layers.
+	OpenGLFrameBuffer* src = &pingFB;
+	OpenGLFrameBuffer* dst = &pongFB;
+	for (const auto& layer : currentLayers)
+	{
 		bindTarget(*dst, w, h);
-		renderPass(layerTex, src->getTextureID(),
-			u0, v0, u1, v1,
-			cue.opacity, cue.blendMode,
+		renderPass(layer.texture, src->getTextureID(),
+			layer.bounds.getX(), layer.bounds.getY(), layer.bounds.getRight(), layer.bounds.getBottom(),
+			layer.opacity, layer.blendMode,
 			1, // layer FBOs : image top at v=1
 			0, 0, FeatherVec{ 0, 0, 0, 0 });
 
@@ -1599,19 +1766,19 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 
 	// 3) Optional test card on top : the static bake, then the scrolling colour
 	//    ramp and the clock, refreshed every frame.
-	if (settings.testCard)
+	if (scene.testCard)
 	{
-		renderTestCardGL(src, pingFB, pongFB, w, h);
+		renderTestCardGL(scene, src, pingFB, pongFB, w, h);
 	}
 
 	// 4) Optional feather on top of the final composite.
-	if (settings.featherEnabled)
+	if (scene.featherEnabled)
 	{
 		FeatherVec feather{ 0, 0, 0, 0 };
-		feather.x = settings.featherLeft / 100.0f;
-		feather.y = settings.featherRight / 100.0f;
-		feather.z = settings.featherTop / 100.0f;
-		feather.w = settings.featherBottom / 100.0f;
+		feather.x = scene.featherLeft / 100.0f;
+		feather.y = scene.featherRight / 100.0f;
+		feather.z = scene.featherTop / 100.0f;
+		feather.w = scene.featherBottom / 100.0f;
 
 		OpenGLFrameBuffer* featherDst = (src == &pingFB) ? &pongFB : &pingFB;
 		bindTarget(*featherDst, w, h);
@@ -1620,14 +1787,14 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 			1.0f,
 			0,
 			1, // composite FBO : image top at v=1
-			1, settings.featherAmount, feather);
+			1, scene.featherAmount, feather);
 
 		src = featherDst;
 	}
 
 	// 5) Optional corner / mesh warp: redraw the composite into a black frame
 	//    through a deformed textured mesh (output-window mapping).
-	const bool warpEnabled = settings.cornerCorrection || settings.meshWarp;
+	const bool warpEnabled = scene.cornerCorrection || scene.meshWarp;
 	if (warpEnabled)
 	{
 		OpenGLFrameBuffer* warpDst = (src == &pingFB) ? &pongFB : &pingFB;
@@ -1642,16 +1809,19 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
-		drawWarpedMesh(settings);
+		drawWarpedMesh(scene);
 		src = warpDst;
 	}
 
 	// 6) Publish the final composite for display or downstream consumers.
 	glBindFramebuffer(GL_FRAMEBUFFER, src->getFrameBufferID());
 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
-	if (presentation == Presentation::monitor)
+	if (presentation == Presentation::display)
 	{
-		publishMonitorFrame(w, h);
+		publishDisplayFrame(w, h);
+		publishedLayers.swapWith(currentLayers);
+		publishedScene = scene;
+		hasPublishedDisplayFrame = true;
 	}
 	else
 	{
@@ -1672,8 +1842,8 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 			pixelHeight = h;
 			pixelRowBytes = rowBytes;
 
-			// Preview panels need a top-down Image. NDI heads skip this
-			// flip and use captureLatestBGRA() with a negative line stride.
+			// Shared texture painting needs a top-down Image. Network heads
+			// skip this copy and use the bottom-up BGRA buffer directly.
 			if (uiRepaintEnabled)
 			{
 				if (!latestImage.isValid() || latestImage.getWidth() != w || latestImage.getHeight() != h)
@@ -1694,10 +1864,9 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 
 CompositionRenderer::SharedTextureOutput::SharedTextureOutput(Sequence* sequenceFilter, VideoLayer* layerFilter)
 {
-	surface.reset(new CompositionSurface(VideoGLContext::getInstance()));
+	surface = CompositionSurface::create(VideoGLContext::getInstance());
 	surface->sequenceFilter = sequenceFilter;
 	surface->layerFilter = layerFilter;
-	surface->settings.blackBackground = true;
 }
 
 CompositionRenderer::SharedTextureOutput::~SharedTextureOutput()

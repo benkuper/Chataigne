@@ -93,7 +93,7 @@ private:
 	std::mutex stateLock;
 	std::condition_variable stateSignal;
 
-	std::unique_ptr<CompositionRenderer::CompositionSurface> surface;
+	CompositionRenderer::CompositionSurface::Ptr surface;
 
 	// Desired configuration, written by the message thread under stateLock.
 	bool configDirty = false;

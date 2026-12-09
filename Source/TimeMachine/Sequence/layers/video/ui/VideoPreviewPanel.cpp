@@ -18,8 +18,8 @@
 VideoPreviewPanel::VideoPreviewPanel(const String& contentName) :
 	ShapeShifterContentComponent(contentName)
 {
-	surface = new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance());
-	addAndMakeVisible(surface);
+	surface = CompositionRenderer::CompositionSurface::create(VideoGLContext::getInstance());
+	addAndMakeVisible(*surface);
 	surface->setWantsKeyboardFocus(false);
 	surface->setInterceptsMouseClicks(false, false);
 
@@ -36,8 +36,8 @@ VideoPreviewPanel::~VideoPreviewPanel()
 		surface->layerFilter = nullptr;
 		surface->sequenceFilter = nullptr;
 		surface->hideGL();
-		delete surface;
-		surface = nullptr;
+		removeChildComponent(surface.get());
+		surface.reset();
 	}
 }
 

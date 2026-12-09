@@ -28,7 +28,7 @@ public:
 	static ShapeShifterContent* create(const String& contentName) { return new VideoPreviewPanel(contentName); }
 
 	juce::WeakReference<ControllableContainer> currentLayer;
-	CompositionRenderer::CompositionSurface* surface = nullptr;
+	CompositionRenderer::CompositionSurface::Ptr surface;
 
 	VideoLayer* getCurrentVideoLayer();
 	void updateCurrentVideoLayer();

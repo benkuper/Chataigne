@@ -300,6 +300,7 @@ void MPVPlayer::clearGL()
 	stopGLUpdates();
 	mpv_render_context_free(mpv_gl);
 	mpv_gl = nullptr;
+	glFramePending = false;
 }
 
 void MPVPlayer::stopGLUpdates()
@@ -561,7 +562,7 @@ void MPVPlayer::setupGL()
 	}
 
 	mpv_render_context_set_update_callback(mpv_gl, mpv_update, this);
-	mpv_render_context_update(mpv_gl);
+	tickGL();
 
 	// Playback engines defer loadfile until this point (render context ready).
 	if (!fileInfo.fileLoaded && filePath.isNotEmpty())
@@ -577,23 +578,29 @@ void MPVPlayer::tickGL()
 	}
 
 	// Keep advanced-control unblocked while loadfile / FILE_LOADED finish.
-	mpv_render_context_update(mpv_gl);
+	if ((mpv_render_context_update(mpv_gl) & MPV_RENDER_UPDATE_FRAME) != 0)
+		glFramePending = true;
 }
 
 void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
 {
+	renderFrameGL(frameBuffer, true);
+}
+
+bool MPVPlayer::renderFrameGL(juce::OpenGLFrameBuffer& frameBuffer, bool forceRedraw)
+{
 	if (mpv_gl == nullptr)
 	{
 		setupGL();
-		return;
+		return false;
 	}
 
 	// advanced-control requires update() on the render thread, including while
 	// a deferred load is still waiting for FILE_LOADED / video size.
-	mpv_render_context_update(mpv_gl);
+	tickGL();
 
-	if (!fileInfo.fileLoaded)
-		return;
+	if (!fileInfo.fileLoaded || (!glFramePending && !forceRedraw))
+		return false;
 
 	int frameBufferToPasstoMPV = static_cast<int>(frameBuffer.getFrameBufferID());
 	mpv_opengl_fbo mpfbo{
@@ -620,11 +627,13 @@ void MPVPlayer::renderGL(juce::OpenGLFrameBuffer& frameBuffer)
 	if (result != MPV_ERROR_SUCCESS)
 	{
 		NLOGERROR("MPV Player", "mpv rendering error : " << result << " (" << mpv_error_string(result) << ")");
-		return;
+		return false;
 	}
 
-	// Once report_swap is used at all, mpv expects it after every present.
-	mpv_render_context_report_swap(mpv_gl);
+	glFramePending = false;
+	// This only fills an intermediate FBO. There is no display/vsync swap
+	// here to report to mpv.
+	return true;
 }
 
 bool MPVPlayer::load(const String& path, double startTime)

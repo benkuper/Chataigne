@@ -22,9 +22,30 @@ using namespace juce;
 namespace
 {
 	constexpr float kHandleHitRadius = 28.0f;
-	// Large enough to clear the macOS menu bar zone and window-edge clipping so
-	// top-left / top-right mesh corners stay clickable.
-	constexpr float kHandleEdgeInset = 40.0f;
+
+	float lastHandlePixel(int extent)
+	{
+		return (float) jmax(1, extent - 1);
+	}
+
+	float dragHandleCoordinate(float start, float mouseDown, float mouse, int extent)
+	{
+		if (mouse == mouseDown) return start;
+		const float last = lastHandlePixel(extent);
+		// A grab off-center must not jump, but the outermost pixel still maps
+		// to exactly 0 or 100% in the direction of the drag.
+		if (start >= 0.0f && start <= 1.0f && mouseDown >= 0.0f && mouseDown < (float) extent)
+		{
+			const float anchor = jmin(mouseDown, last);
+			if (mouse < 0.0f) return jmax(-0.5f, mouse / last);
+			// The last logical pixel can contain fractional mouse positions on a
+			// scaled display. Only allow overscan once the pointer leaves it.
+			if (mouse >= last) return jlimit(1.0f, 1.5f, 1.0f + (mouse - (float) extent) / last);
+			if (mouse < anchor) return start * (mouse / anchor);
+			return 1.0f - (1.0f - start) * ((last - mouse) / (last - anchor));
+		}
+		return jlimit(-0.5f, 1.5f, start + (mouse - mouseDown) / last);
+	}
 
 	FloatParameter* addCornerParam(ControllableContainer& parent, const String& name, float defaultValue)
 	{
@@ -40,15 +61,15 @@ VideoMonitorOutWindow::VideoMonitorOutWindow(VideoMonitorOutModule* _module) :
 	module(_module)
 {
 	setOpaque(true);
+	setWantsKeyboardFocus(true);
 
-	surface = new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance(),
-		CompositionRenderer::CompositionSurface::Presentation::monitor);
-	addAndMakeVisible(surface);
+	surface = CompositionRenderer::CompositionSurface::create(VideoGLContext::getInstance(),
+		CompositionRenderer::CompositionSurface::Presentation::display);
+	addAndMakeVisible(*surface);
 	surface->setWantsKeyboardFocus(false);
 	surface->setInterceptsMouseClicks(false, false);
 
 	// Exclusive destination: only layers routed to this module's routeId.
-	surface->settings.blackBackground = true;
 	if (module != nullptr)
 	{
 		surface->outputFilter = module->routeId;
@@ -64,14 +85,16 @@ VideoMonitorOutWindow::VideoMonitorOutWindow(VideoMonitorOutModule* _module) :
 
 VideoMonitorOutWindow::~VideoMonitorOutWindow()
 {
+	stopPresentation();
+	removeChildComponent(surface.get());
 	removeFromDesktop();
+	surface.reset();
+}
 
+void VideoMonitorOutWindow::stopPresentation()
+{
 	if (surface != nullptr)
-	{
 		surface->hideGL();
-		delete surface;
-		surface = nullptr;
-	}
 }
 
 void VideoMonitorOutWindow::updateSettings()
@@ -79,33 +102,27 @@ void VideoMonitorOutWindow::updateSettings()
 	if (surface == nullptr || module == nullptr) return;
 	if (module->testCard == nullptr || module->cornerCorrection == nullptr) return;
 
-	module->applyOutputLookTo(surface->settings);
-	updateMonitorResolution();
+	CompositionRenderer::SceneSettings scene;
+	scene.blackBackground = true;
+	module->applyOutputLookTo(scene);
+	updateMonitorResolution(scene);
+	surface->setSceneSettings(scene);
 	updateEditInteraction();
 	repaint();
 }
 
 void VideoMonitorOutWindow::updateEditInteraction()
 {
-	const bool editing = module != nullptr
-		&& ((module->editCorners != nullptr && module->editCorners->boolValue())
-			|| (module->editMesh != nullptr && module->editMesh->boolValue()));
-	setInterceptsMouseClicks(editing, false);
-	if (surface != nullptr)
-		surface->setInterceptsMouseClicks(false, false);
-	repaint();
+	if (dragHandle >= 0 && (dragIsMesh != isEditingMesh() || dragHandleCount != handleCount()
+		|| (dragIsMesh && dragMeshColumns != module->meshCols->intValue())))
+		dragHandle = -1;
 }
 
-void VideoMonitorOutWindow::updateMonitorResolution()
+void VideoMonitorOutWindow::updateMonitorResolution(CompositionRenderer::SceneSettings& scene) const
 {
 	// The window covers the monitor in JUCE logical units, but the card has to
 	// print the real pixel resolution the monitor is driven at, so ask the
 	// display for its physical bounds.
-	if (surface == nullptr) return;
-
-	surface->settings.testCardMonitorWidth = 0;
-	surface->settings.testCardMonitorHeight = 0;
-
 	const int index = module->monitor != nullptr ? (int) module->monitor->getValueData() : -1;
 	if (index < 0) return;
 
@@ -115,8 +132,8 @@ void VideoMonitorOutWindow::updateMonitorResolution()
 	Displays::Display d = displays[index];
 	d.totalArea = Desktop::getInstance().getDisplays().logicalToPhysical (d.totalArea, &d);
 
-	surface->settings.testCardMonitorWidth = d.totalArea.getWidth();
-	surface->settings.testCardMonitorHeight = d.totalArea.getHeight();
+	scene.testCardMonitorWidth = d.totalArea.getWidth();
+	scene.testCardMonitorHeight = d.totalArea.getHeight();
 }
 
 void VideoMonitorOutWindow::resized()
@@ -125,10 +142,16 @@ void VideoMonitorOutWindow::resized()
 		surface->setBounds(getLocalBounds());
 }
 
+bool VideoMonitorOutWindow::isEditingMesh() const
+{
+	return module != nullptr && module->editMesh != nullptr && module->editMesh->boolValue()
+		&& module->meshWarp != nullptr && module->meshWarp->boolValue();
+}
+
 int VideoMonitorOutWindow::handleCount() const
 {
 	if (module == nullptr) return 0;
-	if (module->editMesh != nullptr && module->editMesh->boolValue() && module->meshWarp != nullptr && module->meshWarp->boolValue())
+	if (isEditingMesh())
 	{
 		const int cols = module->meshCols != nullptr ? module->meshCols->intValue() : 4;
 		const int rows = module->meshRows != nullptr ? module->meshRows->intValue() : 4;
@@ -144,7 +167,7 @@ Point<float> VideoMonitorOutWindow::handlePositionNorm(int handleIndex) const
 {
 	if (module == nullptr || handleIndex < 0) return {};
 
-	if (module->editMesh != nullptr && module->editMesh->boolValue() && module->meshWarp != nullptr && module->meshWarp->boolValue())
+	if (isEditingMesh())
 	{
 		module->ensureMeshInitialized();
 		const int idx = handleIndex * 2;
@@ -164,16 +187,12 @@ Point<float> VideoMonitorOutWindow::handlePositionNorm(int handleIndex) const
 
 Point<float> VideoMonitorOutWindow::handleDisplayPos(int handleIndex) const
 {
-	// Pull edge handles inward so they stay visible/clickable inside the window
-	// (menu bar / clipping otherwise eat the top mesh corners especially).
+	// Keep off-screen points accessible at the border, but do not inset points
+	// that are on screen. JUCE clips the outside half of an edge handle.
 	const Point<float> n = handlePositionNorm(handleIndex);
-	const float w = (float) getWidth();
-	const float h = (float) getHeight();
-	const float insetX = jmin(kHandleEdgeInset, w * 0.5f);
-	const float insetY = jmin(kHandleEdgeInset, h * 0.5f);
 	return {
-		jlimit(insetX, jmax(insetX, w - insetX), n.x * w),
-		jlimit(insetY, jmax(insetY, h - insetY), n.y * h)
+		jlimit(0.0f, 1.0f, n.x) * lastHandlePixel(getWidth()),
+		jlimit(0.0f, 1.0f, n.y) * lastHandlePixel(getHeight())
 	};
 }
 
@@ -198,12 +217,12 @@ int VideoMonitorOutWindow::hitTestHandle(Point<float> localPos) const
 
 void VideoMonitorOutWindow::applyHandleDrag(int handleIndex, Point<float> localPos)
 {
-	if (module == nullptr || handleIndex < 0 || getWidth() <= 0 || getHeight() <= 0) return;
+	if (!isPositiveAndBelow(handleIndex, handleCount()) || getWidth() <= 0 || getHeight() <= 0) return;
 
-	const float nx = jlimit(-0.5f, 1.5f, localPos.x / (float) getWidth());
-	const float ny = jlimit(-0.5f, 1.5f, localPos.y / (float) getHeight());
+	const float nx = dragHandleCoordinate(dragStartPosition.x, dragStartPoint.x, localPos.x, getWidth());
+	const float ny = dragHandleCoordinate(dragStartPosition.y, dragStartPoint.y, localPos.y, getHeight());
 
-	if (module->editMesh != nullptr && module->editMesh->boolValue() && module->meshWarp != nullptr && module->meshWarp->boolValue())
+	if (isEditingMesh())
 	{
 		module->ensureMeshInitialized();
 		const int idx = handleIndex * 2;
@@ -254,7 +273,7 @@ void VideoMonitorOutWindow::paintOverChildren(Graphics& g)
 
 	// Outline between corner handles when editing corners.
 	if (module != nullptr && module->editCorners != nullptr && module->editCorners->boolValue()
-		&& !(module->editMesh != nullptr && module->editMesh->boolValue()))
+		&& !isEditingMesh())
 	{
 		Path p;
 		for (int i = 0; i < 4; ++i)
@@ -272,6 +291,14 @@ void VideoMonitorOutWindow::paintOverChildren(Graphics& g)
 void VideoMonitorOutWindow::mouseDown(const MouseEvent& e)
 {
 	dragHandle = hitTestHandle(e.position);
+	if (dragHandle >= 0)
+	{
+		dragStartPoint = e.position;
+		dragStartPosition = handlePositionNorm(dragHandle);
+		dragIsMesh = isEditingMesh();
+		dragHandleCount = handleCount();
+		dragMeshColumns = dragIsMesh ? module->meshCols->intValue() : 0;
+	}
 	repaint();
 }
 
@@ -286,6 +313,19 @@ void VideoMonitorOutWindow::mouseUp(const MouseEvent&)
 {
 	dragHandle = -1;
 	repaint();
+}
+
+bool VideoMonitorOutWindow::keyPressed(const KeyPress& key)
+{
+	if (key != KeyPress::escapeKey) return false;
+
+	// Changing Monitor destroys this window. Let key dispatch finish first.
+	MessageManager::callAsync([safeWindow = Component::SafePointer<VideoMonitorOutWindow>(this)]
+		{
+			if (safeWindow != nullptr && safeWindow->module != nullptr)
+				safeWindow->module->closeVideoOutputWindow();
+		});
+	return true;
 }
 
 // =============================================================================
@@ -335,8 +375,7 @@ VideoMonitorOutModule::VideoMonitorOutModule() :
 	resetMesh = moduleParams.addTrigger("Reset Mesh", "Rebuild the mesh from the current four corners");
 
 #if JUCE_WINDOWS
-	// Global low-level keyboard hook : Escape closes the output window even
-	// when the application does not have OS focus.
+	// Keep the global Ctrl+Shift+M recovery shortcut for unfocused outputs.
 	KeyboardHooker::getInstance()->addListener(this);
 #endif
 
@@ -350,8 +389,7 @@ VideoMonitorOutModule::~VideoMonitorOutModule()
 		KeyboardHooker::getInstance()->removeListener(this);
 #endif
 
-	releaseKioskIfOwned();
-	window = nullptr;
+	destroyWindow();
 }
 
 void VideoMonitorOutModule::updateMonitorOptions()
@@ -379,6 +417,16 @@ void VideoMonitorOutModule::updateMonitorOptions()
 
 void VideoMonitorOutModule::updateWindow()
 {
+	if (auto* mm = MessageManager::getInstanceWithoutCreating(); mm != nullptr && !mm->isThisTheMessageThread())
+	{
+		MessageManager::callAsync([moduleRef = WeakReference<Inspectable>(this)]
+		{
+			if (auto* module = dynamic_cast<VideoMonitorOutModule*>(moduleRef.get()))
+				module->updateWindow();
+		});
+		return;
+	}
+
 	// The module is not fully constructed yet: clearOptions() inside
 	// updateMonitorOptions() fires synchronous feedback that reaches this
 	// function before testCard and the feather parameters exist. Creating the
@@ -413,29 +461,26 @@ void VideoMonitorOutModule::updateWindow()
 		// Hide the macOS menu bar and Dock while projecting so the top of the
 		// output (and edit handles) are not covered.
 		Desktop::getInstance().setKioskModeComponent(window.get(), false);
+		if (displays[displayIndex].isMain)
+			window->grabKeyboardFocus();
 		window->updateSettings();
 	}
 	else
-	{
-		if (window != nullptr)
-		{
-			releaseKioskIfOwned();
-			window->setVisible(false);
-			window = nullptr;
-		}
-	}
+		destroyWindow();
 }
 
-void VideoMonitorOutModule::releaseKioskIfOwned()
+void VideoMonitorOutModule::destroyWindow()
 {
-	if (window != nullptr && Desktop::getInstance().getKioskModeComponent() == window.get())
+	if (window == nullptr) return;
+	window->stopPresentation();
+	if (Desktop::getInstance().getKioskModeComponent() == window.get())
 		Desktop::getInstance().setKioskModeComponent(nullptr);
+	window.reset();
 }
 
 void VideoMonitorOutModule::closeVideoOutputWindow()
 {
-	monitor->setValueWithKey("None");
-	updateWindow();
+	monitor->setValueWithData(-1);
 }
 
 void VideoMonitorOutModule::resetCornerParams()
@@ -574,10 +619,7 @@ void VideoMonitorOutModule::applyOutputLookTo(CompositionRenderer::SceneSettings
 void VideoMonitorOutModule::onWarpParamChanged()
 {
 	if (window != nullptr)
-	{
 		window->updateSettings();
-		window->updateEditInteraction();
-	}
 }
 
 #if JUCE_WINDOWS
@@ -655,8 +697,7 @@ void VideoMonitorOutModule::onControllableFeedbackUpdateInternal(ControllableCon
 
 void VideoMonitorOutModule::clearItem()
 {
-	releaseKioskIfOwned();
-	window = nullptr;
+	destroyWindow();
 	Module::clearItem();
 }
 

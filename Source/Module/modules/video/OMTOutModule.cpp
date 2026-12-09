@@ -95,7 +95,7 @@ void OMTOutModule::applySettings()
 	// is simply the output size.
 	s.testCardMonitorWidth = width->intValue();
 	s.testCardMonitorHeight = height->intValue();
-	surface->settings = s;
+	surface->setSceneSettings(s);
 }
 
 void OMTOutModule::updateOutput()
@@ -119,7 +119,7 @@ void OMTOutModule::updateOutput()
 			{
 				// Composited by the shared GL context, like the monitor output.
 				// It is never added to a desktop, so it stays invisible.
-				surface.reset(new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance()));
+				surface = CompositionRenderer::CompositionSurface::create(VideoGLContext::getInstance());
 				surface->outputFilter = routeId;
 				surface->lockOutputFilter = true;
 				surface->setInterceptsMouseClicks(false, false);

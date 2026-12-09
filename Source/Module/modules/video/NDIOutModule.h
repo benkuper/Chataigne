@@ -110,7 +110,7 @@ private:
     };
 
     // Message-thread surfaces; the GL holder writes their latest images.
-    std::map<uint64_t, std::unique_ptr<CompositionRenderer::CompositionSurface>> surfaces;
+    std::map<uint64_t, CompositionRenderer::CompositionSurface::Ptr> surfaces;
     std::vector<OutputConfig> desiredOutputs;
     std::mutex stateLock;
     std::condition_variable stateSignal;

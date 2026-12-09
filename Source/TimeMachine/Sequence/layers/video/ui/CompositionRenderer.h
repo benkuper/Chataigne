@@ -19,6 +19,7 @@
 
 #include "JuceHeader.h"
 #include "../VideoGLContext.h"
+#include <memory>
 
 class VideoLayer;
 class VideoLayerClip;
@@ -130,6 +131,9 @@ namespace CompositionRenderer
 
 	// Holder GL thread. Render the layers and all output surfaces from one snapshot.
 	void renderFrame();
+	// Message thread. After detaching the holder, finish any retirements that
+	// were queued while the message loop was shutting down.
+	void drainRetiredSurfaces();
 
 	// A display surface that hosts the composition : a plain JUCE component.
 	// It has no OpenGL context of its own — it is composited on the holder GL
@@ -142,21 +146,22 @@ namespace CompositionRenderer
 		private juce::AsyncUpdater
 	{
 	public:
-		enum class Presentation { buffered, monitor };
-		CompositionSurface(VideoGLContext* holder, Presentation presentation = Presentation::buffered);
+		enum class Presentation { buffered, display };
+		using Ptr = std::shared_ptr<CompositionSurface>;
+		static Ptr create(VideoGLContext* holder, Presentation presentation = Presentation::buffered);
 		~CompositionSurface() override;
 
-		SceneSettings settings;
+		void setSceneSettings(const SceneSettings&);
 
 		// Optional filtering (preview panel).
-		Sequence* sequenceFilter = nullptr;
-		VideoLayer* layerFilter = nullptr;
+		std::atomic<Sequence*> sequenceFilter { nullptr };
+		std::atomic<VideoLayer*> layerFilter { nullptr };
 		// VideoRouteId of the destination to show. With lockOutputFilter, 0 = none.
-		uint64_t outputFilter = 0;
-		bool lockOutputFilter = false; // true: match outputFilter only; false: 0 = unrestricted
+		std::atomic<uint64_t> outputFilter { 0 };
+		std::atomic<bool> lockOutputFilter { false }; // true: match outputFilter only; false: 0 = unrestricted
 
 		// Minimum milliseconds between CPU read-backs on the holder GL thread.
-		// Preview keeps ~16; NDI/OMT should match their output FPS so unused
+		// Displays follow the holder cadence. NDI/OMT should match their output FPS so unused
 		// glReadPixels are not done at 60 Hz while sending at 15–30.
 		void setReadbackIntervalMs(int ms);
 		int getReadbackIntervalMs() const;
@@ -184,50 +189,75 @@ namespace CompositionRenderer
 		void resized() override;
 
 	private:
+		CompositionSurface(VideoGLContext* holder, Presentation presentation);
+		std::weak_ptr<CompositionSurface> self;
+		std::atomic<uint64_t> logicalSize { 0 };
 		void timerCallback() override;
 		void handleAsyncUpdate() override;
-		void publishMonitorFrame(int w, int h);
+		void publishDisplayFrame(int w, int h);
+		SceneSettings getSceneSettings() const;
+		SceneSettings settings;
+		juce::CriticalSection settingsLock;
+		struct CompositedLayer
+		{
+			uint64_t frameId;
+			GLuint texture;
+			juce::Rectangle<float> bounds;
+			float opacity;
+			int blendMode;
+			bool operator==(const CompositedLayer& other) const
+			{
+				return frameId == other.frameId && texture == other.texture && bounds == other.bounds
+					&& opacity == other.opacity && blendMode == other.blendMode;
+			}
+		};
+		juce::Array<CompositedLayer> currentLayers, publishedLayers;
+		SceneSettings publishedScene;
+		bool hasPublishedDisplayFrame = false;
+#if JUCE_WINDOWS
+		std::atomic<uint64_t> displayPaintSize { 0 }; // physical width and height packed together
+#endif
 
 		// Test card. The static part (checkerboard, grid, diagonals, circles,
 		// greyscale ramp, colour ramp, logo, wordmark, resolution) is baked once
 		// per size; only the diagonal white sweep and the clock are refreshed per
 		// frame, each as its own small texture, so nothing has to be re-rasterised
 		// at full resolution while the card is on screen.
-		void releaseTestCardTextures();
-		void renderTestCardGL(juce::OpenGLFrameBuffer*& src,
+		void renderTestCardGL(const SceneSettings& scene, juce::OpenGLFrameBuffer*& src,
 			juce::OpenGLFrameBuffer& ping, juce::OpenGLFrameBuffer& pong,
 			int w, int h);
 
 		VideoGLContext* vidHolder = nullptr;
 		const Presentation presentation;
 
-		bool isShown = false;
+		std::atomic<bool> isShown { false };
 
-		bool reportedFirstFrame = false;
-		juce::OpenGLFrameBuffer pingFB;
-		juce::OpenGLFrameBuffer pongFB;
+		struct GLTargets
+		{
+			juce::OpenGLFrameBuffer pingFB, pongFB;
+			GLuint testCardStaticTexture = 0;
+			GLuint testCardSweepTexture = 0;
+			GLuint testCardClockTexture = 0;
+			void release();
+		};
+		std::unique_ptr<GLTargets> glTargets;
 		int fbWidth = 0;
 		int fbHeight = 0;
 
 		// Static part of the test card, re-baked when the surface size or the
 		// reported monitor resolution changes.
-		GLuint testCardStaticTexture = 0;
 		int testCardStaticWidth = 0;
 		int testCardStaticHeight = 0;
 		juce::String testCardStaticLabel;
 
-		// Diagonal white sweep : re-uploaded every frame (small).
-		GLuint testCardSweepTexture = 0;
-
 		// Clock : re-uploaded only when the printed string changes.
-		GLuint testCardClockTexture = 0;
 		int testCardClockWidth = 0;
 		int testCardClockHeight = 0;
 		juce::String testCardClockLabel;
 
 		// Image last produced on the holder GL thread, painted on the UI thread.
 		juce::Image latestImage;
-		juce::Image monitorBackImage;
+		juce::Image displayBackImage;
 		juce::CriticalSection imageLock;
 
 		// Persistent GL read-back (BGRA, bottom-up). Avoids per-frame malloc.
@@ -241,7 +271,7 @@ namespace CompositionRenderer
 		// while the holder composites continuously.
 		uint32 lastReadbackTime = 0;
 		std::atomic<int> readbackIntervalMs { 16 };
-		bool uiRepaintEnabled = true;
+		std::atomic<bool> uiRepaintEnabled { true };
 
 		JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompositionSurface)
 	};
@@ -257,7 +287,7 @@ namespace CompositionRenderer
 
 	private:
 		void drawSharedTexture(juce::Graphics& g, juce::Rectangle<int> bounds) override;
-		std::unique_ptr<CompositionSurface> surface;
+		CompositionSurface::Ptr surface;
 		SharedTextureSender* sender = nullptr;
 	};
 }

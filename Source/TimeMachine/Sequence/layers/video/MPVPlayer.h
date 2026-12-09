@@ -98,6 +98,7 @@ public:
 	// Pump mpv_render_context_update before FILE_LOADED (advanced-control).
 	void tickGL();
 	void renderGL(juce::OpenGLFrameBuffer& frameBuffer) override;
+	bool renderFrameGL(juce::OpenGLFrameBuffer& frameBuffer, bool forceRedraw);
 	bool isFileLoaded() const override { return fileInfo.fileLoaded; }
 	juce::String getFilePath() const override { return filePath; }
 	bool isGLInit() const override { return mpv_gl != nullptr; }
@@ -234,4 +235,5 @@ public:
 	std::atomic<bool> shutdownCommandComplete{ false };
 	std::atomic<bool> shutdownComplete{ false };
 	std::atomic<bool> frameUpdatePending{ false };
+	bool glFramePending = false; // holder GL thread only
 };

@@ -172,6 +172,7 @@ void VideoGLContext::detach()
 
 	context.detach();
 	context.setRenderer(nullptr);
+	CompositionRenderer::drainRetiredSurfaces();
 }
 
 //==============================================================================
