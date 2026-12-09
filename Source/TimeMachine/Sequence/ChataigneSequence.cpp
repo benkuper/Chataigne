@@ -143,6 +143,10 @@ ChataigneSequence::ChataigneSequence() :
 	recordMode = addBoolParameter("Record", "Record armed sequence layers during playback", false);
 	recordMode->isSavable = false;
 
+	prevCueSafeTime = addFloatParameter("Prev Cue Safe Time", "Within this many seconds after a cue, Prev Cue skips that cue and goes to the one before it.", 0.5, 0);
+	prevCueSafeTime->defaultUI = FloatParameter::TIME;
+	prevCue->setAttribute("description", "Jump to the previous cue, skipping the cue you just passed within Prev Cue Safe Time.");
+
 	midiSyncDevice = new MIDIDeviceParameter("Sync Devices", "MIDI Devices to send and/or receive MTC to sync the sequence with external systems.");
 	midiSyncDevice->canBeDisabledByUser = true;
 	midiSyncDevice->enabled = false;
@@ -664,6 +668,36 @@ void ChataigneSequence::onControllableStateChanged(Controllable* c)
 
 void ChataigneSequence::onContainerTriggerTriggered(Trigger* t)
 {
+	if (t == prevCue)
+	{
+		const double position = currentTime->doubleValue();
+		double previous = -1;
+		double beforePrevious = -1;
+		for (auto* cue : cueManager->items)
+		{
+			if (!cue->enabled->boolValue()) continue;
+
+			// Compare positions at the same precision used when seeking.
+			const double cueTime = currentTime->getStepSnappedValueFor(cue->time->doubleValue());
+			if (cueTime > position) continue;
+			if (cueTime > previous)
+			{
+				beforePrevious = previous;
+				previous = cueTime;
+			}
+			else if (cueTime < previous && cueTime > beforePrevious)
+			{
+				beforePrevious = cueTime;
+			}
+		}
+
+		if (beforePrevious >= 0 && position <= previous + prevCueSafeTime->doubleValue())
+			previous = beforePrevious;
+		if (previous >= 0 && previous < position)
+			setCurrentTime(previous, true, true, TimeChangeKind::Cue);
+		return;
+	}
+
 	Sequence::onContainerTriggerTriggered(t);
 	if (t == stopTrigger)
 	{

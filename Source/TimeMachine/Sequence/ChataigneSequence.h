@@ -35,6 +35,7 @@ public:
 	AudioModule * masterAudioModule;
 	ChataigneAudioLayer* masterAudioLayer;
 	BoolParameter* recordMode;
+	FloatParameter* prevCueSafeTime;
 
 	MIDIDeviceParameter* midiSyncDevice;
 	std::unique_ptr<MTCSender> mtcSender;

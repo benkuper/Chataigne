@@ -505,6 +505,56 @@ static void mutationAndScale()
     }
 }
 
+static void previousCueSafeTime()
+{
+    auto almostEqual = [](double a, double b) { return std::abs(a - b) < 0.0001; };
+    ChataigneSequence sequence;
+    check(almostEqual(sequence.prevCueSafeTime->doubleValue(), 0.5), "previous cue window defaults to half a second");
+    auto addCue = [&](float time, bool enabled = true)
+    {
+        auto* cue = sequence.cueManager->addItem(new TimeCue(time, sequence.cueManager.get()), var(), false);
+        cue->enabled->setValue(enabled);
+    };
+    addCue(5);
+    addCue(10);
+    addCue(10.2f);
+    addCue(10.2f);
+    addCue(10.35f, false);
+    addCue(10.409f); // Rounds down to 10.4 at 50 FPS.
+
+    auto seek = [&](double time) { sequence.setCurrentTime(time, true, true); };
+    auto previous = [&](double expected, const char* label)
+    {
+        sequence.prevCue->trigger();
+        check(almostEqual(sequence.currentTime->doubleValue(), expected), label);
+    };
+    seek(11);
+    previous(10.4, "outside the window, go back to the most recent cue");
+    previous(10.2, "repeated presses step back one cue even when several share the window");
+    previous(10, "duplicate and disabled cues do not interfere with navigation");
+    previous(5, "repeated presses keep stepping back");
+    previous(5, "the first cue is the last backward stop");
+
+    seek(10.9);
+    previous(10.2, "the boundary of the default window skips one cue");
+    seek(5.2);
+    previous(5, "a cue with nothing before it is still reachable within the window");
+    seek(2);
+    previous(2, "no earlier cue leaves the playhead in place");
+
+    sequence.prevCueSafeTime->setValue(0);
+    seek(10.5);
+    previous(10.4, "zero disables the skip window after the cue");
+    previous(10.2, "zero still steps back when exactly on a cue");
+    sequence.prevCueSafeTime->setValue(1.25);
+    seek(11.5);
+    previous(10.2, "a custom window applies to previous cue navigation");
+
+    ChataigneSequence restored;
+    restored.loadJSONData(sequence.getJSONData());
+    check(almostEqual(restored.prevCueSafeTime->doubleValue(), 1.25), "previous cue window survives save and reload");
+}
+
 static void asynchronousTransport()
 {
 #if JUCE_WINDOWS
@@ -578,6 +628,7 @@ int main()
         std::cerr << "Point cues and seeks\n"; pointsAndSeeks();
         std::cerr << "Loading and conversion\n"; loadingAndConversion();
         std::cerr << "Mutation and scale\n"; mutationAndScale();
+        std::cerr << "Previous cue safe time\n"; previousCueSafeTime();
         std::cerr << "Asynchronous transport\n"; asynchronousTransport();
         std::cerr << "Project clear during dispatch\n"; projectClearDuringDispatch();
         std::cout << "Timeline trigger integration tests passed (" << checks << " checks)\n";
