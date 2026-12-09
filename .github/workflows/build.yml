@@ -137,7 +137,8 @@ jobs:
           @'
           import ctypes as C, pathlib, re
           mpv = C.CDLL(str(pathlib.Path('Binaries/CI/App/libmpv-2.dll').resolve()))
-          source = pathlib.Path('Source/TimeMachine/Sequence/layers/video/MPVPlayer.cpp').read_text()
+          video = pathlib.Path('Source/TimeMachine/Sequence/layers/video')
+          source = '\n'.join((video / f).read_text() for f in ('MPVPlayer.cpp', 'MPVRuntimeCompat.h'))
           functions = set(re.findall(r'\b(mpv_\w+)\(', source)) - {'mpv_update', 'mpv_wakeup'}
           for name in functions:
               getattr(mpv, name)
@@ -381,7 +382,7 @@ jobs:
             libglu1-mesa-dev mesa-common-dev libcurl4-openssl-dev \
             libssl-dev libmosquitto-dev libmosquittopp-dev libbluetooth-dev \
             libusb-1.0-0-dev libhidapi-dev libsdl2-dev libmpv-dev \
-            libavahi-client-dev cmake
+            libavahi-client-dev cmake locales xvfb xauth libgl1-mesa-dri
 
       - name: Build patched Servus and validate Avahi failure handling
         run: |
@@ -410,6 +411,9 @@ jobs:
         env:
           JUCE_DIR: ${{ github.workspace }}/JUCE
         run: bash Tools/tests/run_video_network_output_test.sh
+
+      - name: Validate libmpv playback under a non-C locale
+        run: bash Tools/tests/run_mpv_linux_playback_test.sh
 
       - name: ABI Baseline Audit (glibc/OpenSSL)
         run: |

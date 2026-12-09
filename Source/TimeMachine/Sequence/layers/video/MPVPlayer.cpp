@@ -12,6 +12,7 @@
 
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "MPVPlayer.h"
+#include "MPVRuntimeCompat.h"
 #include "Module/modules/video/NDIOutModule.h"
 #include <chrono>
 #include <cstring>
@@ -348,7 +349,7 @@ void MPVPlayer::abandonForProcessExit()
 
 void MPVPlayer::setupMPV()
 {
-	mpv = mpv_create();
+	mpv = MPVRuntimeCompat::createClient();
 	if (!mpv)
 	{
 		NLOGERROR("MPV Player", "Could not create mpv context");
@@ -550,18 +551,7 @@ void MPVPlayer::setupGL()
 		return;
 	}
 
-	mpv_opengl_init_params gl_init_params[1] = { get_gl_proc_address, nullptr };
-	int advancedControl = 1;
-	mpv_render_param params[]{
-		{MPV_RENDER_PARAM_API_TYPE, const_cast<char*>(MPV_RENDER_API_TYPE_OPENGL)},
-		{MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl_init_params},
-		// Must be set at create time; advanced-control then requires update()
-		// on every holder frame, even before FILE_LOADED, or the core can stall.
-		{MPV_RENDER_PARAM_ADVANCED_CONTROL, &advancedControl},
-		{MPV_RENDER_PARAM_INVALID, nullptr}
-	};
-
-	int result = mpv_render_context_create(&mpv_gl, mpv, params);
+	int result = MPVRuntimeCompat::createOpenGLContext(&mpv_gl, mpv, get_gl_proc_address);
 
 	if (result != MPV_ERROR_SUCCESS)
 	{
@@ -1882,7 +1872,7 @@ namespace
 
 			if (path.isEmpty() || duration <= 0.05 || threadShouldExit()) return;
 
-			mpv_handle* mpv = mpv_create();
+			mpv_handle* mpv = MPVRuntimeCompat::createClient();
 			if (mpv == nullptr) return;
 
 			auto setOpt = [mpv](const char* name, const char* value)
