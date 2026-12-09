@@ -41,7 +41,8 @@ VideoMonitorOutWindow::VideoMonitorOutWindow(VideoMonitorOutModule* _module) :
 {
 	setOpaque(true);
 
-	surface = new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance());
+	surface = new CompositionRenderer::CompositionSurface(VideoGLContext::getInstance(),
+		CompositionRenderer::CompositionSurface::Presentation::monitor);
 	addAndMakeVisible(surface);
 	surface->setWantsKeyboardFocus(false);
 	surface->setInterceptsMouseClicks(false, false);
@@ -57,8 +58,7 @@ VideoMonitorOutWindow::VideoMonitorOutWindow(VideoMonitorOutModule* _module) :
 	updateSettings();
 	updateEditInteraction();
 
-	// The context renders continuously (: showGL arms the shared context and
-	// requests a repaint rate) as soon as this window is on screen.
+	// Present frames as the shared composition context produces them.
 	surface->showGL();
 }
 

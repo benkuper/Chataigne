@@ -138,10 +138,12 @@ namespace CompositionRenderer
 	// window glitching the UI.
 	class CompositionSurface :
 		public juce::Component,
-		private juce::Timer
+		private juce::Timer,
+		private juce::AsyncUpdater
 	{
 	public:
-		CompositionSurface(VideoGLContext* holder);
+		enum class Presentation { buffered, monitor };
+		CompositionSurface(VideoGLContext* holder, Presentation presentation = Presentation::buffered);
 		~CompositionSurface() override;
 
 		SceneSettings settings;
@@ -183,6 +185,8 @@ namespace CompositionRenderer
 
 	private:
 		void timerCallback() override;
+		void handleAsyncUpdate() override;
+		void publishMonitorFrame(int w, int h);
 
 		// Test card. The static part (checkerboard, grid, diagonals, circles,
 		// greyscale ramp, colour ramp, logo, wordmark, resolution) is baked once
@@ -195,6 +199,7 @@ namespace CompositionRenderer
 			int w, int h);
 
 		VideoGLContext* vidHolder = nullptr;
+		const Presentation presentation;
 
 		bool isShown = false;
 
@@ -222,6 +227,7 @@ namespace CompositionRenderer
 
 		// Image last produced on the holder GL thread, painted on the UI thread.
 		juce::Image latestImage;
+		juce::Image monitorBackImage;
 		juce::CriticalSection imageLock;
 
 		// Persistent GL read-back (BGRA, bottom-up). Avoids per-frame malloc.

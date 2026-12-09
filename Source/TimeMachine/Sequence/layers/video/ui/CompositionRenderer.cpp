@@ -1244,8 +1244,9 @@ void CompositionRenderer::renderFrame()
 			s->renderSurfaceGL(cues);
 }
 
-CompositionRenderer::CompositionSurface::CompositionSurface(VideoGLContext* holder) :
-	vidHolder(holder)
+CompositionRenderer::CompositionSurface::CompositionSurface(VideoGLContext* holder, Presentation mode) :
+	vidHolder(holder),
+	presentation(mode)
 {
 	setOpaque(true);
 	settings.blackBackground = true;
@@ -1268,7 +1269,7 @@ void CompositionRenderer::CompositionSurface::showGL()
 		shownSurfaces.addIfNotAlreadyThere(this);
 	}
 
-	if (uiRepaintEnabled)
+	if (uiRepaintEnabled && presentation == Presentation::buffered)
 		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
 
@@ -1283,6 +1284,8 @@ void CompositionRenderer::CompositionSurface::hideGL()
 		const ScopedLock l(surfacesLock);
 		shownSurfaces.removeAllInstancesOf(this);
 	}
+
+	cancelPendingUpdate();
 }
 
 void CompositionRenderer::CompositionSurface::releaseTestCardTextures()
@@ -1411,7 +1414,17 @@ void CompositionRenderer::CompositionSurface::paint(juce::Graphics& g)
 	g.fillAll(settings.blackBackground ? Colours::black : Colour::greyLevel(0.08f));
 	Image img = getLatestImage();
 
-	if (img.isValid())
+	if (!img.isValid()) return;
+
+	if (presentation == Presentation::monitor)
+	{
+		// Monitor readback is bottom-up. Flip at presentation instead of copying
+		// and reversing a full frame on the GL thread.
+		g.drawImageTransformed(img, AffineTransform::scale(
+			(float) getWidth() / img.getWidth(), -(float) getHeight() / img.getHeight())
+			.translated(0.0f, (float) getHeight()));
+	}
+	else
 		g.drawImage(img, getLocalBounds().toFloat());
 }
 
@@ -1435,7 +1448,7 @@ void CompositionRenderer::CompositionSurface::setUIRepaintEnabled(bool enabled)
 	uiRepaintEnabled = enabled;
 	if (!enabled)
 		stopTimer();
-	else if (isShown)
+	else if (isShown && presentation == Presentation::buffered)
 		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
 
@@ -1447,16 +1460,45 @@ void CompositionRenderer::CompositionSurface::timerCallback()
 		repaint();
 }
 
+void CompositionRenderer::CompositionSurface::handleAsyncUpdate()
+{
+	if (isShown && uiRepaintEnabled)
+		repaint();
+}
+
+void CompositionRenderer::CompositionSurface::publishMonitorFrame(int w, int h)
+{
+	// Read straight into the back image. Never overwrite an image that a
+	// paint already acquired, even if it is no longer the published image.
+	if (monitorBackImage.getWidth() != w || monitorBackImage.getHeight() != h
+		|| monitorBackImage.getReferenceCount() != 1)
+		monitorBackImage = Image(Image::ARGB, w, h, false, SoftwareImageType{});
+
+	{
+		Image::BitmapData pixels(monitorBackImage, Image::BitmapData::writeOnly);
+		jassert(pixels.lineStride == w * 4);
+		glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, pixels.data);
+	}
+
+	{
+		const ScopedLock l(imageLock);
+		std::swap(latestImage, monitorBackImage);
+	}
+	// Coalesce if the message thread is busy. Paint always takes the newest
+	// complete frame rather than resampling on an independent 16 ms timer.
+	triggerAsyncUpdate();
+}
+
 void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& cues)
 {
 	const int w = getWidth();
 	const int h = getHeight();
 	if (w <= 0 || h <= 0) return;
 
-	// Cap the CPU read-backs while the holder repaints continuously.
-	// Per-surface throttle : a shared static would starve every other surface.
-	// Interval is configurable so NDI can match its send FPS instead of always
-	// paying for ~60 Hz glReadPixels.
+	// The monitor follows the holder's own render cadence. A second 16 ms
+	// gate here could skip a whole holder frame when two ticks land close.
+	// Buffered outputs retain their independent readback caps.
+	if (presentation == Presentation::buffered)
 	{
 		const uint32 now = (uint32) Time::getMillisecondCounter();
 		const uint32 minInterval = (uint32) jmax(8, readbackIntervalMs.load(std::memory_order_relaxed));
@@ -1604,11 +1646,15 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 		src = warpDst;
 	}
 
-	// 6) Read the final composite back to a persistent CPU buffer.
+	// 6) Publish the final composite for display or downstream consumers.
+	glBindFramebuffer(GL_FRAMEBUFFER, src->getFrameBufferID());
+	glPixelStorei(GL_PACK_ALIGNMENT, 4);
+	if (presentation == Presentation::monitor)
 	{
-		glBindFramebuffer(GL_FRAMEBUFFER, src->getFrameBufferID());
-		glPixelStorei(GL_PACK_ALIGNMENT, 4);
-
+		publishMonitorFrame(w, h);
+	}
+	else
+	{
 		const GLsizei rowBytes = w * 4;
 		const size_t bytes = (size_t) rowBytes * (size_t) h;
 		if (pixelCapacity < bytes)
@@ -1626,7 +1672,7 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 			pixelHeight = h;
 			pixelRowBytes = rowBytes;
 
-			// Preview / monitor panels need a top-down Image. NDI heads skip this
+			// Preview panels need a top-down Image. NDI heads skip this
 			// flip and use captureLatestBGRA() with a negative line stride.
 			if (uiRepaintEnabled)
 			{
