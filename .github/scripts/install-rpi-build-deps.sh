@@ -57,8 +57,10 @@ prepare_downloads() {
     write_sources "$mode"
     # No package is installed until APT resolves and downloads the entire set.
     # On live mirrors APT still enforces exact matching for Multi-Arch: same.
-    timeout --kill-after=10s 3m sudo apt-get "${apt_options[@]}" --error-on=any update || return
-    timeout --kill-after=10s 12m sudo apt-get "${apt_options[@]}" -y --download-only install "${packages[@]}" || return
+    # Run the timeout as root so it also stops APT itself and releases its
+    # locks. Timing out sudo from the outside can leave its child running.
+    sudo timeout --kill-after=10s 3m apt-get "${apt_options[@]}" --error-on=any update || return
+    sudo timeout --kill-after=10s 12m apt-get "${apt_options[@]}" -y --download-only install "${packages[@]}" || return
     printf '%s\n' "$mode" > "$cache_dir/source"
 }
 
