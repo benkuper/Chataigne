@@ -29,6 +29,8 @@ apt_options=(
     -o APT::Keep-Downloaded-Packages=true
 )
 packages=("crossbuild-essential-$target_arch" ladspa-sdk cmake)
+dbus_packages=(dbus:amd64 libdbus-1-3:amd64 "libdbus-1-3:$target_arch" "libdbus-1-dev:$target_arch")
+headers_packages=(linux-libc-dev:amd64 "linux-libc-dev:$target_arch")
 for package in libasound2-dev libjack-jackd2-dev libfreetype6-dev libx11-dev \
     libxcomposite-dev libxcursor-dev libxinerama-dev libxext-dev libxrandr-dev \
     libxrender-dev libwebkit2gtk-4.0-dev libglu1-mesa-dev mesa-common-dev \
@@ -57,6 +59,8 @@ write_sources() {
 }
 
 newest_common_version() {
+    local ceiling=$1
+    shift
     local available candidate best='' package
     available=$(apt-cache "${apt_options[@]}" madison "$1" | awk '{print $3}' | LC_ALL=C sort -u)
     for package in "${@:2}"; do
@@ -64,6 +68,7 @@ newest_common_version() {
             <(apt-cache "${apt_options[@]}" madison "$package" | awk '{print $3}' | LC_ALL=C sort -u))
     done
     for candidate in $available; do
+        if [[ -n "$ceiling" ]] && ! dpkg --compare-versions "$candidate" lt "$ceiling"; then continue; fi
         if [[ -z "$best" ]] || dpkg --compare-versions "$candidate" gt "$best"; then
             best=$candidate
         fi
@@ -76,16 +81,12 @@ newest_common_version() {
     printf '%s\n' "$best"
 }
 
-resolve_build_packages() {
-    local dbus_version headers_version package
-    local dbus_packages=(dbus:amd64 libdbus-1-3:amd64 "libdbus-1-3:$target_arch" "libdbus-1-dev:$target_arch")
-    local headers_packages=(linux-libc-dev:amd64 "linux-libc-dev:$target_arch")
-    # Live mirrors can expose security updates for one architecture first.
-    # Resolve the shared versions before asking APT to co-install each pair.
-    dbus_version=$(newest_common_version "${dbus_packages[@]}") || return
-    headers_version=$(newest_common_version "${headers_packages[@]}") || return
+set_build_packages() {
+    local dbus_version=$1 headers_version=$2 package
+    pinned_dbus=()
+    for package in "${dbus_packages[@]}"; do pinned_dbus+=("$package=$dbus_version"); done
     planned_packages=("${packages[@]}")
-    for package in "${dbus_packages[@]}"; do planned_packages+=("$package=$dbus_version"); done
+    planned_packages+=("${pinned_dbus[@]}")
     for package in "${headers_packages[@]}"; do planned_packages+=("$package=$headers_version"); done
     echo "Matched amd64/$target_arch DBus $dbus_version and Linux headers $headers_version."
 }
@@ -103,23 +104,36 @@ prepare_downloads() {
         [[ "$mode" == live ]] || return 1
         sudo timeout --kill-after=10s 2m apt-get "${apt_options[@]}" --error-on=any update || return
     fi
-    resolve_build_packages || return
+    local dbus_version headers_version
+    headers_version=$(newest_common_version '' "${headers_packages[@]}") || return
+    dbus_version=$(newest_common_version '' "${dbus_packages[@]}") || return
+    set_build_packages "$dbus_version" "$headers_version"
+    # Live mirrors can publish an index before its DBus archives arrive.
+    # Verify the matched set before fetching the much larger dependency plan.
+    if ! (cd "$cache_dir/archives" && sudo timeout --kill-after=5s 45s apt-get "${apt_options[@]}" download "${pinned_dbus[@]}"); then
+        echo "::warning::Matched DBus $dbus_version is not downloadable. Trying the next common version."
+        dbus_version=$(newest_common_version "$dbus_version" "${dbus_packages[@]}") || return
+        set_build_packages "$dbus_version" "$headers_version"
+    fi
     sudo timeout --kill-after=10s 12m apt-get "${apt_options[@]}" -y --allow-downgrades --download-only install "${planned_packages[@]}" || return
-    printf '%s\n' "$mode" > "$cache_dir/source"
+    printf '%s %s %s\n' "$mode" "$dbus_version" "$headers_version" > "$cache_dir/source"
 }
 
 cached_source=''
+cached_dbus=''
+cached_headers=''
 if [[ -f "$cache_dir/source" ]]; then
-    read -r cached_source < "$cache_dir/source"
+    read -r cached_source cached_dbus cached_headers < "$cache_dir/source"
 fi
 
 apt_cache_ready=false
-if [[ "$cached_source" == snapshot || "$cached_source" == live ]]; then
+if [[ ( "$cached_source" == snapshot || "$cached_source" == live ) \
+      && "$cached_dbus" =~ ^[0-9][a-zA-Z0-9.+:~_-]*$ && "$cached_headers" =~ ^[0-9][a-zA-Z0-9.+:~_-]*$ ]]; then
     write_sources "$cached_source"
+    set_build_packages "$cached_dbus" "$cached_headers"
     # The runner image can change or a cache can be incomplete. Test the plan
     # locally before deciding to skip both the package index and archive fetches.
-    if resolve_build_packages \
-        && apt_plan=$(sudo apt-get "${apt_options[@]}" -y --allow-downgrades --download-only --print-uris install "${planned_packages[@]}") \
+    if apt_plan=$(sudo apt-get "${apt_options[@]}" -y --allow-downgrades --download-only --print-uris install "${planned_packages[@]}") \
         && ! grep -q "^'" <<< "$apt_plan"; then
         echo "Reusing cached $target_arch APT indexes and packages ($cached_source)."
         apt_cache_ready=true
