@@ -680,56 +680,34 @@ jobs:
           ref: develop-local
           path: JUCE
 
-      - name: Install Cross-Compiler and Libraries
+      - name: Key Raspberry Pi dependency cache
+        id: rpi_apt_key
+        env:
+          DEPS_HASH: ${{ hashFiles('.github/scripts/install-rpi-build-deps.sh') }}
+          TARGET_ARCH: ${{ matrix.deb_arch }}
         run: |
           set -euo pipefail
-          target_arch=${{ matrix.deb_arch }}
-          sudo dpkg --add-architecture "$target_arch"
+          prefix="rpi-apt-jammy-$TARGET_ARCH-$DEPS_HASH-"
+          printf 'key=%s%s\nprefix=%s\n' "$prefix" "${ImageVersion:-hosted}" "$prefix" >> "$GITHUB_OUTPUT"
 
-          # Multi-Arch packages must match across architectures. Use one Jammy
-          # snapshot for both so independent archive and ports mirrors cannot drift.
-          snapshot=$(date -u -d '6 hours ago' +%Y%m%dT%H0000Z)
-          sources=$(mktemp --suffix=.list)
-          trap 'rm -f "$sources"' EXIT
-          for suite in jammy jammy-updates jammy-security; do
-            printf 'deb [arch=amd64,%s signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://snapshot.ubuntu.com/ubuntu/%s %s main universe restricted multiverse\n' \
-              "$target_arch" "$snapshot" "$suite"
-          done > "$sources"
+      - name: Restore Raspberry Pi dependency cache
+        id: rpi_apt_cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/chataigne-rpi-apt
+          key: ${{ steps.rpi_apt_key.outputs.key }}
+          restore-keys: ${{ steps.rpi_apt_key.outputs.prefix }}
 
-          apt_options=(
-            -o "Dir::Etc::sourcelist=$sources"
-            -o Dir::Etc::sourceparts=-
-            -o Acquire::Retries=5
-            -o Acquire::https::Timeout=30
-          )
-          sudo apt-get "${apt_options[@]}" --error-on=any update
-          sudo apt-get "${apt_options[@]}" install -y \
-            "crossbuild-essential-$target_arch" \
-            libasound2-dev:${{ matrix.deb_arch }} \
-            libjack-jackd2-dev:${{ matrix.deb_arch }} \
-            ladspa-sdk:${{ matrix.deb_arch }} \
-            libfreetype6-dev:${{ matrix.deb_arch }} \
-            libx11-dev:${{ matrix.deb_arch }} \
-            libxcomposite-dev:${{ matrix.deb_arch }} \
-            libxcursor-dev:${{ matrix.deb_arch }} \
-            libxinerama-dev:${{ matrix.deb_arch }} \
-            libxext-dev:${{ matrix.deb_arch }} \
-            libxrandr-dev:${{ matrix.deb_arch }} \
-            libxrender-dev:${{ matrix.deb_arch }} \
-            libwebkit2gtk-4.0-dev:${{ matrix.deb_arch }} \
-            libglu1-mesa-dev:${{ matrix.deb_arch }} \
-            mesa-common-dev:${{ matrix.deb_arch }} \
-            libcurl4-openssl-dev:${{ matrix.deb_arch }} \
-            libssl-dev:${{ matrix.deb_arch }} \
-            libmosquitto-dev:${{ matrix.deb_arch }} \
-            libmosquittopp-dev:${{ matrix.deb_arch }} \
-            libbluetooth-dev:${{ matrix.deb_arch }} \
-            libusb-1.0-0-dev:${{ matrix.deb_arch }} \
-            libhidapi-dev:${{ matrix.deb_arch }} \
-            libsdl2-dev:${{ matrix.deb_arch }} \
-            libmpv-dev:${{ matrix.deb_arch }} \
-            libgpiod-dev:${{ matrix.deb_arch }} \
-            libavahi-client-dev:${{ matrix.deb_arch }} cmake
+      - name: Install Cross-Compiler and Libraries
+        run: bash .github/scripts/install-rpi-build-deps.sh ${{ matrix.deb_arch }} "$RUNNER_TEMP/chataigne-rpi-apt"
+
+      # The default branch seeds shared caches that subsequent tags can restore.
+      - name: Save Raspberry Pi dependency cache
+        if: github.ref == 'refs/heads/master' && steps.rpi_apt_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/chataigne-rpi-apt
+          key: ${{ steps.rpi_apt_key.outputs.key }}
 
       - name: Build patched Servus
         env:
