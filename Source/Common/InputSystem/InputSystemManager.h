@@ -36,6 +36,7 @@ public:
 
 	virtual void update();
 	SDL_JoystickID getDevID();
+	SDL_JoystickGUID getGUID();
 
 	String getName();
 
@@ -105,8 +106,6 @@ public:
 	//Gamepad* addJoystick(SDL_Joystick * sdlJ);
 	//void removeJoystick(Gamepad * j);
 
-	Gamepad* getGamepadForSDL(SDL_GameController* g);
-	Gamepad* getGamepadForSDL(SDL_Joystick* j);
 	Gamepad* getGamepadForID(SDL_JoystickGUID id);
 	Gamepad* getGamepadForName(String name);
 
@@ -146,4 +145,11 @@ public:
 	void addAsyncInputListener(AsyncListener* newListener) { inputQueuedNotifier.addListener(newListener); }
 	void addAsyncCoalescedInputListener(AsyncListener* newListener) { inputQueuedNotifier.addAsyncCoalescedListener(newListener); }
 	void removeAsyncInputListener(AsyncListener* listener) { if (!isBeingDestroyed) inputQueuedNotifier.removeListener(listener); }
+
+private:
+	void updateGamepads();
+	Array<SDL_JoystickID> failedDeviceOpens;
+#if JUCE_MAC
+	int ticksUntilDeviceCheck = 50;
+#endif
 };

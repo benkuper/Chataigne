@@ -72,6 +72,25 @@ Tools/tests/run_controller_module_lifecycle_test.ps1
 This constructs the real modules, changes device selection and smoothing,
 reconnects Joy-Cons, disables modules, and destroys them during startup. It uses
 the machine's real HID/Bluetooth backend; Wii pairing is not requested.
+It also verifies that polling continues when SDL's device count and the open
+gamepad count differ.
+
+Xbox Gamepad module on macOS
+----------------------------
+
+1. With **Increase controller compatibility** off, pair an Xbox Series controller
+   over Bluetooth. Launch Chataigne after pairing, select the device in a Gamepad
+   module, and check button presses/releases, sticks, triggers, and D-pad.
+2. Power the controller off and back on while Chataigne is running. Check that the
+   device list refreshes and the selected module receives input again.
+3. Disconnect the Bluetooth session and repeat over USB. Repeat with a second
+   supported or generic USB gamepad to check that both devices can deliver input.
+4. If a device fails to open, verify that it does not silence the other controller
+   and that the same failure is not logged every second. If opening still fails
+   with compatibility off, retest with compatibility on and note any difference.
+
+Record the macOS version, Mac architecture, controller model, connection type,
+and whether the device was present at launch or connected afterward.
 
 Physical macOS verification (still required for radio/OS compatibility)
 --------------------------------------------------------------------

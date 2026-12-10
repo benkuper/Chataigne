@@ -65,8 +65,7 @@ void GamepadModule::setGamepad(Gamepad* g)
 
 void GamepadModule::gamepadAdded(Gamepad* g)
 {
-	String gName = String(SDL_GameControllerName(g->gamepad));
-	if (gName == gamepadParam->ghostName) gamepadParam->setGamepad(g);
+	if (gamepadParam->gamepad == nullptr && g->getName() == gamepadParam->ghostName) gamepadParam->setGamepad(g);
 }
 
 

@@ -1,6 +1,7 @@
 #include "MainIncludes.h"
 #include "Module/ModuleIncludes.h"
 #include "Module/modules/controller/joycon/JoyConModule.h"
+#include <atomic>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -21,6 +22,37 @@ static void pump(int milliseconds)
         while (PeekMessage(&message, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessage(&message); }
         Thread::sleep(1);
     } while (Time::getMillisecondCounterHiRes() < end);
+}
+
+static void testGamepadPollingWithDeviceCountMismatch()
+{
+    struct PollProbe : Gamepad
+    {
+        explicit PollProbe(std::atomic<int>& ticks) : Gamepad(static_cast<SDL_Joystick*>(nullptr)), ticks(ticks) {}
+        void update() override { ++ticks; }
+        std::atomic<int>& ticks;
+    };
+
+    auto& manager = *InputSystemManager::getInstance();
+    if (!manager.isInit) throw std::runtime_error("SDL gamepad input did not initialize");
+
+    // Keep discovery from removing the probes or reconciling the two device counts.
+    manager.stopTimer();
+    const auto originalCount = manager.gamepads.size();
+    const auto sdlCount = SDL_NumJoysticks();
+    std::atomic<int> updates{ 0 };
+    const ScopeGuard restore{ [&]
+    {
+        while (manager.gamepads.size() > originalCount) manager.gamepads.removeLast();
+        manager.startTimerHz(1);
+    } };
+
+    do { manager.gamepads.add(new PollProbe(updates)); }
+    while (manager.gamepads.size() <= sdlCount);
+
+    const auto deadline = Time::getMillisecondCounterHiRes() + 500.0;
+    while (updates.load() == 0 && Time::getMillisecondCounterHiRes() < deadline) Thread::sleep(5);
+    if (updates.load() == 0) throw std::runtime_error("A device-count mismatch blocked gamepad polling");
 }
 
 static void testPhysicalInputSelection()
@@ -136,6 +168,7 @@ int main()
     ScopedJuceInitialiser_GUI gui;
     ControllerTestApplication app;
     app.engine.reset(new ChataigneEngine());
+    testGamepadPollingWithDeviceCountMismatch();
     testCaptureAvailability();
     testUsbInputReports();
     testPhysicalInputSelection();

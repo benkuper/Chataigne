@@ -15,3 +15,5 @@ External/servus/source/servus/md5/README whitespace=-blank-at-eol,-blank-at-eof
 *.c text eol=lf
 *.md text eol=lf
 JuceLibraryCode/JuceHeader.h text eol=lf
+# Preserve the byte-for-byte contents of the signed macOS framework on checkout.
+External/sdl/lib/osx/SDL2.framework/** -text

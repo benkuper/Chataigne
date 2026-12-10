@@ -26,8 +26,13 @@ InputSystemManager::InputSystemManager() :
 
 	checkDevices();
 
+#if JUCE_MAC
+	// The macOS IOKit backend services the run loop that initialized SDL.
+	startTimerHz(50);
+#else
 	startThread();
 	startTimerHz(1);
+#endif
 }
 
 InputSystemManager::~InputSystemManager()
@@ -35,42 +40,12 @@ InputSystemManager::~InputSystemManager()
 	isBeingDestroyed = true;
 	stopTimer();
 	stopThread(1000);
+	gamepads.clear();
 	SDL_Quit();
 }
 
 void InputSystemManager::checkDevices()
 {
-#if JUCE_MAC
-	SDL_JoystickUpdate();
-#endif
-
-	int numDevices = SDL_NumJoysticks();
-	for (int i = 0; i < numDevices; ++i)
-	{
-		if (SDL_IsGameController(i))
-		{
-			SDL_GameController* g = SDL_GameControllerOpen(i);
-			if (g == NULL)
-			{
-				LOG("Unable to open gamepad : " << SDL_GetError());
-				continue;
-			}
-			Gamepad* gp = getGamepadForSDL(g);
-			if (gp == nullptr) addGamepad(new Gamepad(g));
-		}
-		else
-		{
-			SDL_Joystick* j = SDL_JoystickOpen(i);
-			if (j == NULL)
-			{
-				LOG("Unable to open joystick : " << SDL_GetError());
-				continue;
-			}
-			Gamepad* jj = getGamepadForSDL(j);
-			if (jj == nullptr) addGamepad(new Gamepad(j));
-		}
-	}
-
 	Array<Gamepad*> gamepadsToRemove;
 	for (auto& g : gamepads)
 	{
@@ -85,6 +60,50 @@ void InputSystemManager::checkDevices()
 		}
 	}
 	for (auto& g : gamepadsToRemove) removeGamepad(g);
+
+	Array<SDL_JoystickID> openedIDs;
+	for (auto* g : gamepads) openedIDs.add(g->getDevID());
+
+	OwnedArray<Gamepad> openedGamepads;
+	Array<SDL_JoystickID> failedThisScan;
+	StringArray newErrors;
+	{
+		// Keep SDL's indices stable from enumeration through open. Dispatch callbacks unlocked.
+		SDL_LockJoysticks();
+		const juce::ScopeGuard unlock{ [] { SDL_UnlockJoysticks(); } };
+		const int numDevices = SDL_NumJoysticks();
+		if (numDevices < 0) return;
+
+		for (int i = 0; i < numDevices; ++i)
+		{
+			const auto id = SDL_JoystickGetDeviceInstanceID(i);
+			if (id < 0 || openedIDs.contains(id)) continue;
+
+			const bool isGamepad = SDL_IsGameController(i) == SDL_TRUE;
+			if (isGamepad)
+			{
+				if (auto* controller = SDL_GameControllerOpen(i))
+				{
+					openedGamepads.add(new Gamepad(controller));
+					continue;
+				}
+			}
+			else if (auto* joystick = SDL_JoystickOpen(i))
+			{
+				openedGamepads.add(new Gamepad(joystick));
+				continue;
+			}
+
+			// Retry on the next scan, but only report the first consecutive failure for this connection.
+			failedThisScan.add(id);
+			if (!failedDeviceOpens.contains(id))
+				newErrors.add(String(isGamepad ? "Unable to open gamepad : " : "Unable to open joystick : ") + SDL_GetError());
+		}
+	}
+
+	failedDeviceOpens.swapWith(failedThisScan);
+	for (const auto& error : newErrors) LOG(error);
+	while (!openedGamepads.isEmpty()) addGamepad(openedGamepads.removeAndReturn(0));
 }
 
 Gamepad* InputSystemManager::addGamepad(Gamepad* g)
@@ -105,28 +124,16 @@ void InputSystemManager::removeGamepad(Gamepad* g)
 
 	inputListeners.call(&InputManagerListener::gamepadRemoved, g);
 	inputQueuedNotifier.addMessage(new InputSystemEvent(InputSystemEvent::GAMEPAD_REMOVED, g));
-	SDL_GameControllerClose(g->gamepad);
 	delete g;
 
 }
 
 
-Gamepad* InputSystemManager::getGamepadForSDL(SDL_Joystick* tj)
-{
-	for (auto& g : gamepads) if (g->joystick != nullptr && g->joystick == tj) return g;
-	return nullptr;
-}
-Gamepad* InputSystemManager::getGamepadForSDL(SDL_GameController* tg)
-{
-	for (auto& g : gamepads) if (g->gamepad == tg) return g;
-	return nullptr;
-}
-
 Gamepad* InputSystemManager::getGamepadForID(SDL_JoystickGUID id)
 {
 	for (auto& g : gamepads)
 	{
-		SDL_JoystickGUID guid = g->joystick != nullptr ? SDL_JoystickGetGUID(g->joystick) : SDL_JoystickGetGUID(SDL_GameControllerGetJoystick(g->gamepad));
+		const auto guid = g->getGUID();
 		bool isTheSame = true;
 		for (int i = 0; i < 16; ++i) if (guid.data[i] != id.data[i]) isTheSame = false;;
 		if (isTheSame) return g;
@@ -136,7 +143,7 @@ Gamepad* InputSystemManager::getGamepadForID(SDL_JoystickGUID id)
 
 Gamepad* InputSystemManager::getGamepadForName(String name)
 {
-	for (auto& g : gamepads) if (String(SDL_GameControllerName(g->gamepad)) == name) return g;
+	for (auto& g : gamepads) if (g->getName() == name) return g;
 	return nullptr;
 }
 
@@ -146,31 +153,27 @@ void InputSystemManager::run()
 	while (!threadShouldExit())
 	{
 		wait(20); //50fps
-
-		if (Engine::mainEngine->isClearing || Engine::mainEngine->isLoadingFile) continue;
-
-		// MessageManager::getInstance()->callFunctionOnMessageThread([](void *)->void*{SDL_Event e; SDL_PollEvent(&e); return nullptr;}, nullptr);
-
-		int numDevices = SDL_NumJoysticks();
-		if (numDevices != gamepads.size())
-		{
-			DBG("Gamepad num change !");
-			continue;
-		}
-		SDL_JoystickUpdate();
-		SDL_GameControllerUpdate();
-
-		gamepads.getLock().enter();
-		for (auto& g : gamepads)
-		{
-			if (g != nullptr) g->update();
-		}
-		gamepads.getLock().exit();
+		if (!threadShouldExit()) updateGamepads();
 	}
+}
+
+void InputSystemManager::updateGamepads()
+{
+	SDL_JoystickUpdate();
+	if (Engine::mainEngine == nullptr || Engine::mainEngine->isClearing || Engine::mainEngine->isLoadingFile) return;
+
+	// An enumerated device may fail to open. It must not stall devices that did open.
+	const ScopedLock lock(gamepads.getLock());
+	for (auto* g : gamepads) g->update();
 }
 
 void InputSystemManager::timerCallback()
 {
+#if JUCE_MAC
+	updateGamepads();
+	if (--ticksUntilDeviceCheck != 0) return;
+	ticksUntilDeviceCheck = 50;
+#endif
 	checkDevices();
 }
 
@@ -190,6 +193,8 @@ Gamepad::Gamepad(SDL_Joystick* joystick) :
 Gamepad::~Gamepad()
 {
 	masterReference.clear();
+	if (gamepad != nullptr) SDL_GameControllerClose(gamepad);
+	else if (joystick != nullptr) SDL_JoystickClose(joystick);
 
 }
 
@@ -226,6 +231,11 @@ void Gamepad::update()
 SDL_JoystickID Gamepad::getDevID()
 {
 	return joystick != nullptr ? SDL_JoystickInstanceID(joystick) : SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gamepad));
+}
+
+SDL_JoystickGUID Gamepad::getGUID()
+{
+	return SDL_JoystickGetGUID(joystick != nullptr ? joystick : SDL_GameControllerGetJoystick(gamepad));
 }
 
 String Gamepad::getName()
@@ -277,8 +287,8 @@ void GamepadParameter::setGamepad(Gamepad* j)
 
 		//gamepad->addGamepadListener(this);
 		var val;
-		ghostID = SDL_JoystickGetGUID(SDL_GameControllerGetJoystick(gamepad->gamepad));
-		ghostName = SDL_GameControllerName(gamepad->gamepad);
+		ghostID = gamepad->getGUID();
+		ghostName = gamepad->getName();
 		for (int i = 0; i < 16; ++i) val.append((int)ghostID.data[i]);
 		setValue(val, false, true);
 

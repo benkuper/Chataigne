@@ -44,6 +44,7 @@ WeakReference<Gamepad> GamepadParameterUI::getGamepad()
 void GamepadParameterUI::rebuild()
 {
 	WeakReference<Gamepad> selectedGamepad = getGamepad();
+	gamepads.clear();
 
 	chooser.clear(dontSendNotification);
 	chooser.setTextWhenNothingSelected(gamepadParam->ghostName.isNotEmpty()?gamepadParam->ghostName+" disconnected":"Select a gamepad");

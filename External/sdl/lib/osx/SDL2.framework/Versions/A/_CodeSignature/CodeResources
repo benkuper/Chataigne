@@ -4,21 +4,29 @@
 <dict>
 	<key>files</key>
 	<dict>
+		<key>Resources/CMake/sdl2-config-version.cmake</key>
+		<data>
+		GOmfPsl6+zUzjRroR1OeRUu1Do0=
+		</data>
+		<key>Resources/CMake/sdl2-config.cmake</key>
+		<data>
+		HFjU0snuPDDpVpeJJsOGAfWEqrU=
+		</data>
 		<key>Resources/Info.plist</key>
 		<data>
-		WA5ECtp9JdaZLsWF+EWo7CT3rrk=
+		xe88D5+5x8S4kSqH+7JrapIGXiQ=
 		</data>
 		<key>Resources/License.txt</key>
 		<data>
-		VoVWJNSXNFkj10nxdQKhgCnXJjE=
+		KX1rSrXSX56fKz5R5KaZfmWONHY=
 		</data>
 		<key>Resources/ReadMe.txt</key>
 		<data>
-		JbxWZUxpvG/D7Yb/DvLh6Aunla0=
+		04Gl3MPa3Etx4qtkaftLHaPqBVU=
 		</data>
 		<key>Resources/default.metallib</key>
 		<data>
-		9r12z/bRcfzLTZHZq/lX6aEe2XQ=
+		Fdf7aG82/2+10M/x1rqUZ8ZKKcU=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -27,759 +35,792 @@
 		<dict>
 			<key>hash</key>
 			<data>
-			aTrG+5Kp2RqNz3APjcnTl3w2C4w=
+			kXZkl2ZSSQyVrmrJOXBRaAtXY0I=
 			</data>
 			<key>hash2</key>
 			<data>
-			9NawzRgLDm4UI/rDFKG++T8PnU8hiR5JbYyd6V3Mx7k=
+			xDumk5UiAj/35enjtwvoNz9i9FWhFvojHs4+59cpnbI=
 			</data>
 		</dict>
 		<key>Headers/SDL_assert.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			uEY4hdTMrMozRTKHUFPLDb509Sg=
+			p0Id0jqDRcwwPeHepvBHGqirm+w=
 			</data>
 			<key>hash2</key>
 			<data>
-			U3NT+iYQLyMuyL8C9sROyGEfnWZ5SGDnW2zvPxfWAKE=
+			ZBRN3o2088gv95aej8wHasLvio6+/gyLohR2q1EOEwY=
 			</data>
 		</dict>
 		<key>Headers/SDL_atomic.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			D60+kC9hIWIjMdqJJ6YFVv8aOb0=
+			R5vrwDefFJeaJsnGkly4WqJ7UPw=
 			</data>
 			<key>hash2</key>
 			<data>
-			2fZn1kBYHhoKRoWwNUHlCWEDYp1KHMSJpCfmEqj415M=
+			DgHR+hJ6x1M3+NB4wUNI4S8Xj2awpMe4dWD1hJ6C+Ak=
 			</data>
 		</dict>
 		<key>Headers/SDL_audio.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			93MqcH4EqdPWPnTMGXxL+EOJ1xo=
+			vD35LoraUn0dXRtYXURSOA2fmzo=
 			</data>
 			<key>hash2</key>
 			<data>
-			wLgXQ8c4VznJaqNYA0zPDOFM1QPEild7ge3OCZp3Gxw=
+			7GEn/t1dKLeDAz+dClqETucnBCg0JQiRgVOxmOn7JFM=
 			</data>
 		</dict>
 		<key>Headers/SDL_bits.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			mxLXvUwNKaUNhzM4fR4Y8QlzvLU=
+			m/yLRLFvcyhpnaReaUyzn+DrKjY=
 			</data>
 			<key>hash2</key>
 			<data>
-			E7lG+cfFwP0OtULzcOnUsdgz/uauYrGflxSD53S4pU8=
+			o2NLdv2ji2kQE1gvsKNW/xcd1txMxhXGRX6D9LXZpA0=
 			</data>
 		</dict>
 		<key>Headers/SDL_blendmode.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			9bKJAWfPT5IMRUv3P60r38Qlk5E=
+			ZhDDvn1XJCv+eMyWGDNz26CFI58=
 			</data>
 			<key>hash2</key>
 			<data>
-			zxdtTSgsjgosnZmtk6KOYkLixD/aYeMdq8XobZSrhvM=
+			bQjeL6hATkceL0ngnlzrYY2Zp7jNdLW26Cr3Mt7eM6o=
 			</data>
 		</dict>
 		<key>Headers/SDL_clipboard.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			xjb4xlgQVYsfmVMNWFBEnGFShaU=
+			uq20kABjWOFzXdejk/Q8rC8a5AM=
 			</data>
 			<key>hash2</key>
 			<data>
-			9jLWKNeHEqSrI9kVnhwtxekbH8eEwa64WdJ+rc4wROY=
+			u9qUforELEcJfq+QEHCgZ3wd8g5tPW9JI1+zj4xEm5E=
 			</data>
 		</dict>
 		<key>Headers/SDL_config.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			LlONHAQS/oc0Y+ZJDfwuWh4emOw=
+			hI+pWoBtzhWnuh9kOELW4J4hs8o=
 			</data>
 			<key>hash2</key>
 			<data>
-			eq/Osz5nEFVx550YlyQeJY0oEfTXsSpRxtL+NnKKs80=
+			s/hYepaQobM/ewrw1MULpg/LKbyWnIHEVZQ4sbSY7ws=
 			</data>
 		</dict>
 		<key>Headers/SDL_config_macosx.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			7Q5qbaae3QXLwQU6Jn3CSRazYk4=
+			GlLgLXuBTBmhZyraeiSZZfvLusQ=
 			</data>
 			<key>hash2</key>
 			<data>
-			trVZMzZEKJS6fxOXwpzcplE8cTK6acnbtwd4xZBkkd4=
+			ouwOfhautxowjLZuYmCpXZ89bZkmIoOrawg13ReI0vE=
 			</data>
 		</dict>
 		<key>Headers/SDL_copying.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			topzn4TKpy+ywX5uHtzXPOb/EWk=
+			7PsNEqTRutlWBeYrk5he8dfe/wA=
 			</data>
 			<key>hash2</key>
 			<data>
-			nXmV15qsx3hLFUWnzkeUClLg3jiNhHqPhtRo9asqkPI=
+			P5C+RwwY+Z9K7zlETpN07boWbP6xuQ+Z81KGzDOSRkI=
 			</data>
 		</dict>
 		<key>Headers/SDL_cpuinfo.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			AiFK26oC3vrUqQcTktLi2pyL/KQ=
+			CeTntJ1/RigZITBOca8u0bHomBU=
 			</data>
 			<key>hash2</key>
 			<data>
-			Oo1qVxCq+dkxk9lEf0v0qwPmjbCeLATLH4VxG2ybMQg=
+			cf1WEDXGbROkg2mF2Ud2LBT6uDs538geSmtZNk/UbFM=
 			</data>
 		</dict>
 		<key>Headers/SDL_endian.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			jWZza0FD6WVvHt50mdtGSzr7isA=
+			Oo+H5bGafn8oIzZ5A2DI+6yJsNI=
 			</data>
 			<key>hash2</key>
 			<data>
-			kj4Zvh0L+Op9C8lCCVXaWHDZ76yXbnGcE2NxytgYkNs=
+			ejsqpRB8uahMk/Zo2KMVUes2H9nWrrSMDXtypIMmAUE=
 			</data>
 		</dict>
 		<key>Headers/SDL_error.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			HMOGfdi3z3S5yWDfup5j0fB2Whg=
+			ZxWtU4QHHrwxJbxAg+0wA/BX2OA=
 			</data>
 			<key>hash2</key>
 			<data>
-			Rw8EpFYjBZZtdwW3dMHoX7bp6M5ME28mab1Mwsxski8=
+			SsWIV+Yerb7smmRk25OcD33qX1UCM94jrw0iu38zQco=
 			</data>
 		</dict>
 		<key>Headers/SDL_events.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			8GlTQ8wp6CpiRx2dUU/pPaDkm7I=
+			34TF6C56a/HKmGg7hzyO88NJle4=
 			</data>
 			<key>hash2</key>
 			<data>
-			jrDXrLEV2gCPcOpeLQDmQ3r9ViGgpqCsffX5azFIvl8=
+			2Po+gCuGCGxgmR6DdLPrWu2deTHFLhWAFPZUCkap8Mo=
 			</data>
 		</dict>
 		<key>Headers/SDL_filesystem.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			npTjrmVuSB1Irv4s1UpopzGfftY=
+			5OC/DWaJoiaHRxExqCHZ1QPRP4Y=
 			</data>
 			<key>hash2</key>
 			<data>
-			eUiPHMpZBPqmnG3+uO/o9jYN7Y7uED8WEbp+m6zfz+0=
+			tZpKt7pLk5yKvjAiPMqdoeFsNWGZlwY390pZAzyeCLM=
 			</data>
 		</dict>
 		<key>Headers/SDL_gamecontroller.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			0Ice9FmYeLxpoh9gLatmirvExlE=
+			I/FIRlgGO0GQxPa7tmoA9QbfT8s=
 			</data>
 			<key>hash2</key>
 			<data>
-			x0koRreR719P+hObP+Nd0Fn35y/nRSXj01ndA6lJi+8=
+			kcdn3wsLxbvOYUIfT6RjZ6PVwEJyiP19UHCVZ1SK0Xg=
 			</data>
 		</dict>
 		<key>Headers/SDL_gesture.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			krxPa6d/MfEO9u2sdU+IH+kYjlA=
+			clELTT6eZHcdLgYclKLVVihe3vU=
 			</data>
 			<key>hash2</key>
 			<data>
-			n8WGIrwBlLDWdm6lb+MttHwLGZ81sAfjcNHQqIASrPg=
+			jcGQi63lLK6d0mKPptalC8oIPHIYkJXVFmB+Ph03FIc=
+			</data>
+		</dict>
+		<key>Headers/SDL_guid.h</key>
+		<dict>
+			<key>hash</key>
+			<data>
+			dgThPofjZztWJ48hlLrifr+7Dtc=
+			</data>
+			<key>hash2</key>
+			<data>
+			+2lkD4yu0yhf1fO7Cbd91+Zw7rsW1R7oVeT9Z6YOwZU=
 			</data>
 		</dict>
 		<key>Headers/SDL_haptic.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			CMynNInlayPz9QbCwUNg5CX2yuA=
+			yhzVxf1Kdqq1Xr2Sg+pJbTqkwQ0=
 			</data>
 			<key>hash2</key>
 			<data>
-			rlNd/QPn0tUkNZZd5utc0gAVf9chIA7MOkAbDOwPZa0=
+			q4GVfzAB4sSEDj+jIPWp9Xw2B3HauyTHo/o060eaygQ=
 			</data>
 		</dict>
 		<key>Headers/SDL_hidapi.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			/AZ5o6pLOz6tNDzNR3sjxOUtNM8=
+			z+fSffaSHzN3Y/+Fvx/Q3ZxzlvM=
 			</data>
 			<key>hash2</key>
 			<data>
-			8T9nnGMMORDWOYLT/0SpqwsXiS2iqTz8Khv5PWWnscQ=
+			CBbGekbczUMw0zOsfPZwjkntaN1nlc4fho8S5LTQbTc=
 			</data>
 		</dict>
 		<key>Headers/SDL_hints.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			+DUCuUk2GfTq2X1tMaaSrLvmjr0=
+			x8pHmxmobsfIdGQ3U8T/wVTr4pc=
 			</data>
 			<key>hash2</key>
 			<data>
-			CI6QVSuYJy1vlfo8Z4/uC+Fwfmma0vpTKE5QKbiJRNY=
+			6tHFNKbAt52Tfvnd9I5945Lgf9zMlRYqeRuWrPW2wfo=
 			</data>
 		</dict>
 		<key>Headers/SDL_joystick.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			+pGWLidV41K8JtmZSGJnjhNpE6w=
+			6XHQGqWAhtUqF+5nJXvM5qTYwRE=
 			</data>
 			<key>hash2</key>
 			<data>
-			91nzPYffummTrOqALonMzOv69/YYnTdwCdi/YEwdyqo=
+			uKjhvX3KIhPTT/lpAu1Y3q/KMqIQXVfi2H+VFfmb4mg=
 			</data>
 		</dict>
 		<key>Headers/SDL_keyboard.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			8UqudJ780aDNjRiVZaB8teHgHN0=
+			XIWxr1kUAQC8QrPSXN3PYmD8eIw=
 			</data>
 			<key>hash2</key>
 			<data>
-			IgEc96O1dBg5fQpphYGdagTz2OTE4V7rCwiW4rnM5gk=
+			YZSp5az4AdseSGeP0j0O0PPnS5VdmyzQKlqpJHDYst4=
 			</data>
 		</dict>
 		<key>Headers/SDL_keycode.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			k6pi1TtFgDy8Fev/sx+9HPBIVo8=
+			m7xeznNONTBfKkVWp/d041JqNxc=
 			</data>
 			<key>hash2</key>
 			<data>
-			bpTuOCjY6lRQciH9AMwuUxb613Ui0GfKiNPTaOfiECM=
+			wl5XcoxPLKXuZfRaVMHaN5CjnygVgrSNowFRESevpd8=
 			</data>
 		</dict>
 		<key>Headers/SDL_loadso.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			AghElM6gDnY4Dnlbot+vyYnJSrA=
+			5L842bJf5iUWjoTpu+UQFgKa09I=
 			</data>
 			<key>hash2</key>
 			<data>
-			jk0DV61sgGnNfeaCAXNgZVAKjHsjhOf9ZdTuTRYAkcs=
+			zryjqdnh9zWQRgbBLaH8ZzFYHxS0/wEeBXqq9KW8wds=
 			</data>
 		</dict>
 		<key>Headers/SDL_locale.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			YT2d/us0oU2vhka1X8YrQQ+ugZA=
+			PIHUy1X2+y0z6c3pxt/ge6pBcvo=
 			</data>
 			<key>hash2</key>
 			<data>
-			mRms4gf60gOySskWyStSn3QIjtFMeXdgoy4Ft2xgWOw=
+			/rfGMxdMoHftVV0QUdzzyMCV5DNBVAJ2t2fDfmXGEo0=
 			</data>
 		</dict>
 		<key>Headers/SDL_log.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			PT7enVGL1sm/zYmzZW0KPjl6+DY=
+			+/4vJepf9ntrZJr5bivvVp/QUio=
 			</data>
 			<key>hash2</key>
 			<data>
-			WxgnkpwyPN/S59ykRY+yhtPTnwS9K04cIAVnuniO+1g=
+			CIY407VUnS9pLPMOxgjJpAGcv3zny3Ls+Y7yhVO0qqE=
 			</data>
 		</dict>
 		<key>Headers/SDL_main.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			7wE/XJU9i7D8dE38GunD5LHSxR8=
+			E0g/VXfi2wtzpgsPenS2Si+WzoU=
 			</data>
 			<key>hash2</key>
 			<data>
-			A12oFUcYcvrjD7x99eknjooVxZW7nku1C9CvlG7dAGw=
+			t7yYbM3kL+w4Cjbt6cIcyLJ59lDFO7YwlCxbNXPf7/8=
 			</data>
 		</dict>
 		<key>Headers/SDL_messagebox.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			lnOIwfBGqyynpECAR37S2IEV/ng=
+			S/UqHw1xzOq/G5whAbsqqR83zFE=
 			</data>
 			<key>hash2</key>
 			<data>
-			n44B79BylebQ9O8zUL0hetppllkcICK3+RY/v9/mfu8=
+			9aB/qv/nBBV7BOwuqIY4MXSD6bpDrkA4afejIwfNBp8=
 			</data>
 		</dict>
 		<key>Headers/SDL_metal.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			t6A+bvPeDhyPMiw/h1jzLrFvNYU=
+			fmU5Aftuv130e3jkyJpHaPg3eqM=
 			</data>
 			<key>hash2</key>
 			<data>
-			HFdR1njmTz8V3sFiDEt2YbN+vnQ5np2VPfgYa/oaQmk=
+			hwRNMv854qroz8h1X0Aaab5nt3a6JLY0GSILyvaBvCk=
 			</data>
 		</dict>
 		<key>Headers/SDL_misc.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			a4ATMtgjBBMX7Mj07UyVQIq/c8A=
+			R+Xst5koKUN3c8Q7ABjNFogS7S4=
 			</data>
 			<key>hash2</key>
 			<data>
-			7mlsKhE10BEM5snv4NZ/mp6OxAD28AwrUyR5lRk/luw=
+			lczD5q4vVNJ0MwkE9oLIYaZsWesbVlAu1cLQ1Dg+nmM=
 			</data>
 		</dict>
 		<key>Headers/SDL_mouse.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			1tRjTl1mdjS6QZOVNwEmzcQAnZY=
+			n11vFqL98fGtKLlIjg5mmNQIL68=
 			</data>
 			<key>hash2</key>
 			<data>
-			loX9Ql/ErNSvCCSGK1aUnrgpPEQTn26IM6jhsEV/96M=
+			MDPaWpoGwlvOF7QxkDl0rh6bjsPhvf4oRwDOdTzWjTA=
 			</data>
 		</dict>
 		<key>Headers/SDL_mutex.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			xfNSAwUg5y/cL1N2vmcaKCPCb/o=
+			+P42iYJpHbiwGZ7bBhCJFWSQgos=
 			</data>
 			<key>hash2</key>
 			<data>
-			OmVrUzuXpVJ6ifz7twnDcCT37Sk9lCpqP5zgaCc/QtA=
+			EcYUNrtTCWC+fr7AUjZLpWNxq0TH0NmEZ3LkjVV9/TE=
 			</data>
 		</dict>
 		<key>Headers/SDL_name.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			gOOcQtMKUerG67yCwPV+v0SxzCw=
+			f29xmTe3SPKpaOPghsKTawVSasI=
 			</data>
 			<key>hash2</key>
 			<data>
-			1axhwEeJjGS3A6JMrU9788wocEZRLyZNcaB/B6XRAMs=
+			/cbGSHNCIChQVq2LgnNRHHXVvgDRf8HqPrTAZSaxP6M=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengl.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			SUV9OqGz7Dq4k0jSR2gus91fNec=
+			3leUh6Gq18sJB4BEcKQy+iQolc0=
 			</data>
 			<key>hash2</key>
 			<data>
-			RX5C4ZnVnU5EkxhGic4alEb4pCx6bBavRT0swlytQCo=
+			k8R1LV5eKvkCsaMBHfJ1lNNI7I/dqmIbqr+qjbsRn64=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengl_glext.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			R1nHUIy7DpXf2BZyzO+VT33j3bE=
+			eOvalGUielSzNuOWWDLYkwqpYrg=
 			</data>
 			<key>hash2</key>
 			<data>
-			RwZcYEr740srGsvbe4jQhHYTTNwp+e05VGDjqyNkYr4=
+			GrsoiRybBmG2/zdJ3iZx2l/hK+tbyxgzsta99ciezfg=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengles.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			mM8fr98GwoT5B7v9Wxp1GdDiBts=
+			P5Pj7wk9Nf1ixGBxO3GiEwSI0TU=
 			</data>
 			<key>hash2</key>
 			<data>
-			RuQLSak6d50GlBLg+BjoESrSI1/knMjN2q3KrmLEawA=
+			7UPklt2GVWwjaLS9BScuAQJ1VnJfzyOWQ7XffOUgKF4=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengles2.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			gKfjFA77n02Jf43mivhqK0Ujy8s=
+			iaFWK+305+CdfRcsenhRwwxW348=
 			</data>
 			<key>hash2</key>
 			<data>
-			OP4GffL10Z5RCHQ+Aj9v8dKnAlpyWHoukZxeQAbq6kA=
+			p6YaZQLVlsW+Xtmwq2apbUUN0V5PQBqbL+Kb50ty874=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengles2_gl2.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			g4y04zPFy1H/qujSNGRd0vB7ClQ=
+			GbD4M9ZIR9sxgLX4G8T/ojLVQJk=
 			</data>
 			<key>hash2</key>
 			<data>
-			9GAwK0cg8YPrZHWVqMGpyVwKFz3Ay9VHiyz70jzWltA=
+			1uxEsdc/OvzjogrGl223+z2sZWxRkPC1Y+TOkNeaFao=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengles2_gl2ext.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			bTlnL+42kbi+n/gH//X2p0pqeuM=
+			frTvd+EfShO/uonAvnnsnPkqc80=
 			</data>
 			<key>hash2</key>
 			<data>
-			5404JOHXH4pGO60gR/uLhz9zW6fKy9jvdMw5i1WTcpo=
+			T8WwA03N6cElki4+cNAUiaazNQdoVu5mApThpjBaNxk=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengles2_gl2platform.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			ByFMXJFtjcRglS/e0+DujyjC3dM=
+			JO1DB28zz7TCz/P5YCSvV1PaqWg=
 			</data>
 			<key>hash2</key>
 			<data>
-			wlKRTsmTMrnniYqSvQklJfb9VF07J0MDpqzYOcfiDDY=
+			R3m+mZrNGQRFgjjwnIaYO3lgrEDmEuBdstuX22FfHg8=
 			</data>
 		</dict>
 		<key>Headers/SDL_opengles2_khrplatform.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			NLpJq9uBqjOpWhXISOQHPnTp/XQ=
+			mBjqEs+5bGC9u1ED2M93VNzONPQ=
 			</data>
 			<key>hash2</key>
 			<data>
-			djHeDyzmR0e/2JNIbqpBqgi56MXlxlAbgcBFxuvwSyo=
+			ex4Bqqetj2/DS1x733nr9RibsJ4sTS55/F01BiPRHoM=
 			</data>
 		</dict>
 		<key>Headers/SDL_pixels.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			LRzcADu41sQrKf10qqp2LWW3XeA=
+			HOeOsR1S852BPw+GyoQxCu8dnrk=
 			</data>
 			<key>hash2</key>
 			<data>
-			seo4cKvPIVhKUg5BzcoOMtlXuHwK+4za+sld2oDhgQw=
+			DMnCgERmRqNhjIu8bEnce3WOlhLueJ7/2VQlkld0cqM=
 			</data>
 		</dict>
 		<key>Headers/SDL_platform.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			5galYZ+iWxBC3tUY+85l/rodb7o=
+			2EuaPqxxPCCnhQT8TgXVlAGPVd0=
 			</data>
 			<key>hash2</key>
 			<data>
-			2HaGAlD+jfbrSQUbdh2ikhMJIIgaSyZYY4Hj8Qw8nK8=
+			/UdCUiELMW5LpnyQtiRIrltB0fmsOUuo5PcJfihUSP4=
 			</data>
 		</dict>
 		<key>Headers/SDL_power.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			eUUuz7NJwdtXoPz4TwWD/t3t/hY=
+			OcflGeCM0fbVTFzZKWdM1eKVKlg=
 			</data>
 			<key>hash2</key>
 			<data>
-			k64vrXeP8FelgvSUDMg4ZLSZGurq61yU87ww6/5mM+8=
+			u80xdoA8Qm6LjBYuxop4mIHrpcCya4BL5oxrH9I+DaM=
 			</data>
 		</dict>
 		<key>Headers/SDL_quit.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			Iid+EH+i3+DPXxFt3ai7nkYXpdA=
+			UesdW/A6uv3gPVlX0rttt2qUYY8=
 			</data>
 			<key>hash2</key>
 			<data>
-			ov2UI4cI1IsyYq8qk7//RwrmY5ObAhp7KkRT0cp8XVM=
+			1orkEGymBZUzW8+XfZkjeGEbgKcXPxZkwleDgdTXWFU=
 			</data>
 		</dict>
 		<key>Headers/SDL_rect.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			ATy0MGYXziJznQOi3bEHDzfNfKg=
+			0tzoAGRmXs2qe4YGcW7xEB44mgI=
 			</data>
 			<key>hash2</key>
 			<data>
-			30RDjz60gfkKo6cqSJWv+XlDT0+PRdSVrSVaYmXJMcw=
+			4a+aTUFeNyT8FcphJmUM2TJsOqpZr5pDXXmKjQWfwLA=
 			</data>
 		</dict>
 		<key>Headers/SDL_render.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			148BmNO8l0zLrNJ6X3o++c7l2bo=
+			O06ha5CcqgUpx/DNe21x0YQxIkM=
 			</data>
 			<key>hash2</key>
 			<data>
-			5lY1TQ1WnE4gup38mgR5Z5z4373ZLneb867zxcsJ5JA=
+			lhJ8iMN5E5pflshoCY39V3/f9CI7ix5+NrtiMwoOUGc=
 			</data>
 		</dict>
 		<key>Headers/SDL_revision.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			UskX0ujjAV97IfpqB3vbgGoCiyw=
+			wlRT2sTA0dP97Vvcah+M13dM6Ng=
 			</data>
 			<key>hash2</key>
 			<data>
-			J1T25bDD9+ytTzaTYfEkuTsh8pnlPdB4RJFo+BqJax0=
+			Dn4kx2zaANESjNuADThOyPh3QukKZMRvUrIcDo8vIR4=
 			</data>
 		</dict>
 		<key>Headers/SDL_rwops.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			0UYLGZe0oyql92rwo5sk2Mv5JVo=
+			RoEkA5bj0f8XwVQyVcYHxlRLH+M=
 			</data>
 			<key>hash2</key>
 			<data>
-			P4RMdCXF/9K953m6Q+eqVXRCkVzVAV+hXbOoe3e4A6M=
+			x/9RNtJfolHcK7DxJwPH3corQGd2BbzC8PgvzzHSxX8=
 			</data>
 		</dict>
 		<key>Headers/SDL_scancode.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			sx6YjImUkAdRAX7V1DIAuwxkh/c=
+			uT6v61MI9lFx99szDhZfL4N/rGc=
 			</data>
 			<key>hash2</key>
 			<data>
-			OL3RNQD2X96+kxsU0yRH4apSx/tKhi3BxRl52OFAYSk=
+			MzwGUSgeP0Cmj7z20owSg5EsfpwV9yfG7bIFUqgzric=
 			</data>
 		</dict>
 		<key>Headers/SDL_sensor.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			61q6aLU6n7+kNN09SObFJeO/9wA=
+			5r6P94IS5vfiIJMZhrMZNpabid0=
 			</data>
 			<key>hash2</key>
 			<data>
-			XmYmMVG61fzgJfj77mGROTywuMWsNgRLG597bhz+peY=
+			gAFmGVEIFr3q+SQiXmHBctnS1qMa9guogUbp2JDeDdk=
 			</data>
 		</dict>
 		<key>Headers/SDL_shape.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			qj0IUzY/c0BL/X9SgIT0fF3jLkE=
+			jmzKazW1l/+89mfDEsa68yfO+M0=
 			</data>
 			<key>hash2</key>
 			<data>
-			HTVFVnU5fT3NJ77xPGLsTExAsiEcJ9WJryO/zLZJL6c=
+			zrlHT6aGBYNFY5OOhnuPp6/HUIq32NzHq7RcHEnY4ww=
 			</data>
 		</dict>
 		<key>Headers/SDL_stdinc.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			Ow6oKGveLDE2aT0KxfSJs8/24UI=
+			MR36Ou7QO+u+7GznVL3XNQ8tJbw=
 			</data>
 			<key>hash2</key>
 			<data>
-			FcemYG+UGgvQJHVx/0aFkPxuDa99LnzzfyUvSM5AMAE=
+			MlrCfUryuPhjND16ZreSOSgu23XpXPQbhIDbuAfgvTQ=
 			</data>
 		</dict>
 		<key>Headers/SDL_surface.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			RdyyRQbhpIDBkrNOPDJ290MEc18=
+			tAHaYERzc7BuDPbTMZ9V0iiH9ZU=
 			</data>
 			<key>hash2</key>
 			<data>
-			k58BNGZc93dbvyP4oyMEHL7LTMCncEHSm7EdcR878w4=
+			9PEjHfv4FZvsaPshfa6RkEur0QmJ1J96vlutaGTdeSA=
 			</data>
 		</dict>
 		<key>Headers/SDL_system.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			ujlKZfzP309kUTXstQg359cq3dk=
+			kBnA4mSoS+aU91if04kxha03KHY=
 			</data>
 			<key>hash2</key>
 			<data>
-			sMxQ9hx1mtMaJNUhOuygfDpQ3E+18X7QSVlQZigFXQk=
+			EV4kDREc7p2kR4LtHoOuY6J2Rsm+KX65ZQv58y+QVz8=
 			</data>
 		</dict>
 		<key>Headers/SDL_syswm.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			7YVFoB7fS5l7PdqmxsrhPziQj84=
+			yIC4ZT4qln13hliROuzUyx3FhyY=
 			</data>
 			<key>hash2</key>
 			<data>
-			fv7rkrGfIa4wRfnVvTZNfPtI6ZXg5LiD63A1Bw3LOsg=
+			rXp/rtBhEjRJoZnGV9F6IrAIdoE5WJdtUtwNypSUF7E=
 			</data>
 		</dict>
 		<key>Headers/SDL_thread.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			9IQdMCX5R/BYopjk3MQIKacM0zg=
+			OFKWGOtypbrEI7UTrkw42voWf20=
 			</data>
 			<key>hash2</key>
 			<data>
-			eZr1S4adstfHOatN7ohlUl+LnVN+hXUn7ezBiX2acpQ=
+			7qn2qV503yS1JbYFUB2HvCHoN1AzetzjrmZWZIIf3qo=
 			</data>
 		</dict>
 		<key>Headers/SDL_timer.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			hqlDXe01g/p0GJqAIyCnovQfuv0=
+			GIT08iK8cG99/tVgSH4+ACwG9mU=
 			</data>
 			<key>hash2</key>
 			<data>
-			GQrzt2L9IDziXBftqfsx1pi9dZV/WdTOfMIWceiiQDo=
+			Q8Bv8+1i2eKfGySzfRXZT03Clzce9l8uP9QDjGTzzVc=
 			</data>
 		</dict>
 		<key>Headers/SDL_touch.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			ogBfxSNahOEzOjz+IHqs2haPd20=
+			QmkTEEIiL2jICJu6ecf2wLwyhAU=
 			</data>
 			<key>hash2</key>
 			<data>
-			dHHrHfFgrQ+QTEuntgNsluAqNykwwr+3y3mW+ahc/ao=
+			MOw1u2X8Zk9fljCdbfSRRyEXEbgT+caV26N+T0NjF0s=
 			</data>
 		</dict>
 		<key>Headers/SDL_types.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			JL3QiRD2vzD7eFr8QljR1v7v8lU=
+			Uh90u3TkJONniC7ql41abwXUPa4=
 			</data>
 			<key>hash2</key>
 			<data>
-			kIAt1eckF9O/iA04SnvC8H5cGzOldVcPrteXVyGB3wo=
+			jrJoMRTqqOrdJC6jL9UHPmZHjACvE7fU8poxxLLjKd8=
 			</data>
 		</dict>
 		<key>Headers/SDL_version.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			w50K/1c33V+ibF9et7A/PeNjKpg=
+			uUL408+XQt5NoYVzR+oSmDuZ6ys=
 			</data>
 			<key>hash2</key>
 			<data>
-			+Aw5Y41y8rkDqZGz/BMzCeAVDRUOVdlX5dEHIBxNNLg=
+			acD80Nc1Sds6OaevmVCzImFD5LuRfWTEo+rCfWU+Hh0=
 			</data>
 		</dict>
 		<key>Headers/SDL_video.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			q0CoxPrnkRWpMWS/pIHyPhbSMCM=
+			pbav/kF15VNS1e5QTP2fYMa9u+E=
 			</data>
 			<key>hash2</key>
 			<data>
-			DPvCDsIQY0QTiPeSMSbLRcQOWsT0oKupircD3OyJR3I=
+			XyZkUty0lOswE4c3LokQs92335pjv6Mdqu/eFkB0XNo=
 			</data>
 		</dict>
 		<key>Headers/SDL_vulkan.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			YzU8hEv6jByapIvIAasOdqkAyQU=
+			gLQPn/TnSR9Mw0SzIieM7cyPPQY=
 			</data>
 			<key>hash2</key>
 			<data>
-			PqC117S9gbnKmKCBf991rQDJ7N2ak+47yGX/gEdOG8c=
+			gqb0mAn18Ax0d7+3MwoDmO2kMJ2wXR900U/Kxs7QP8A=
 			</data>
 		</dict>
 		<key>Headers/begin_code.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			h8hZ7hTZOrnc0cFWYRvvTyUhGOU=
+			F5WwG4LxINu6xsjkDri880RDPAQ=
 			</data>
 			<key>hash2</key>
 			<data>
-			qDNWZktosRzVPtpK9+6MkP+OIGQNUrIIpu7WU11cI7g=
+			mAPasp+0UizjUAq3iSYOliLfYwfOkPkq0gwYCOGcTns=
 			</data>
 		</dict>
 		<key>Headers/close_code.h</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			l886gK0WewF9TLQ2N3wuuk5YOK8=
+			Hv+nlnxXg4WGAt4qPpTk93cX3R0=
 			</data>
 			<key>hash2</key>
 			<data>
-			9JEAM14hpDRV6tDnQvfIFtBJQXHOEJSONje5q/PKlTo=
+			RZnpztunRR/wemMG8LdTG+7QWxxaZbGiYT0bdxvkP9o=
+			</data>
+		</dict>
+		<key>Resources/CMake/sdl2-config-version.cmake</key>
+		<dict>
+			<key>hash</key>
+			<data>
+			GOmfPsl6+zUzjRroR1OeRUu1Do0=
+			</data>
+			<key>hash2</key>
+			<data>
+			YeQ8SoXGqMam3mk/39htvQ5fF5Twd16X5JPfl7/hSuk=
+			</data>
+		</dict>
+		<key>Resources/CMake/sdl2-config.cmake</key>
+		<dict>
+			<key>hash</key>
+			<data>
+			HFjU0snuPDDpVpeJJsOGAfWEqrU=
+			</data>
+			<key>hash2</key>
+			<data>
+			3CcBgLSrIjtN3CnKminQz7NzcDt2kcMM2AW/PSX3/0Q=
 			</data>
 		</dict>
 		<key>Resources/Info.plist</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			WA5ECtp9JdaZLsWF+EWo7CT3rrk=
+			xe88D5+5x8S4kSqH+7JrapIGXiQ=
 			</data>
 			<key>hash2</key>
 			<data>
-			ui83Z8gNUOjU063vj/ucfMrkooeLR2eRAT4bCQscyyE=
+			vpUjgvE8+AsgjtEWhiIo18nZqnmViDoQSp2zKfNvp4k=
 			</data>
 		</dict>
 		<key>Resources/License.txt</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			VoVWJNSXNFkj10nxdQKhgCnXJjE=
+			KX1rSrXSX56fKz5R5KaZfmWONHY=
 			</data>
 			<key>hash2</key>
 			<data>
-			IY4SCBLx/QICUzUIfTw/MBGoah4TzstyMeoTfwWSuDM=
+			N7l1tSc3NOoVf7HjY9BhkQNvKJ7Kd2f3NpZ4Fr7dFW8=
 			</data>
 		</dict>
 		<key>Resources/ReadMe.txt</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			JbxWZUxpvG/D7Yb/DvLh6Aunla0=
+			04Gl3MPa3Etx4qtkaftLHaPqBVU=
 			</data>
 			<key>hash2</key>
 			<data>
-			pOpMHiFjj3pIWQqZ5KDvYNyp0twU7vCZmLwAQJLVkT4=
+			OjTqSEaeNJpJyrrZIzKimvTn011CW6ucNulPPxUwgL0=
 			</data>
 		</dict>
 		<key>Resources/default.metallib</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			9r12z/bRcfzLTZHZq/lX6aEe2XQ=
+			Fdf7aG82/2+10M/x1rqUZ8ZKKcU=
 			</data>
 			<key>hash2</key>
 			<data>
-			wLvh//hzxtz/3NO439f1+KwR8WlN6SmtrhisJLt1J48=
+			AVB4s83nnLjvsU96nko8twbzwBB6RNEs24Cz1ten2bs=
 			</data>
 		</dict>
 	</dict>
