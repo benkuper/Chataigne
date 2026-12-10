@@ -117,6 +117,7 @@ void MappingOutputManager::removeItemInternal(MappingOutput * o)
 void MappingOutputManager::commandChanged(BaseCommandHandler * h)
 {
 	for (auto& o : items) o->updateCommandOutParams();
+	if (h != nullptr && h->command != nullptr && h->command->isRebuildingMappedContent()) return;
 	for (int i = 0; i < getMultiplexCount(); i++)
 	{
 		updateOutputValue(dynamic_cast<MappingOutput *>(h), i);
@@ -126,6 +127,9 @@ void MappingOutputManager::commandChanged(BaseCommandHandler * h)
 void MappingOutputManager::commandUpdated(BaseCommandHandler * h)
 {
 	for (auto& o : items) o->updateCommandOutParams();
+	// Removing Value notifies this synchronously. Pushing the color back in
+	// then writes a linked Component enum and rebuilds Value again.
+	if (h != nullptr && h->command != nullptr && h->command->isRebuildingMappedContent()) return;
 	for (int i = 0; i < getMultiplexCount(); i++) updateOutputValue(dynamic_cast<MappingOutput *>(h), i);
 }
 
