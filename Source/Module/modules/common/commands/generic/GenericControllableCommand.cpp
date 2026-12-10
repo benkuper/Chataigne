@@ -120,7 +120,7 @@ void GenericControllableCommand::updateComponentFromTarget()
 
 	updateValueFromTargetAndComponent();
 
-	isUpdatingContent = curUpdating;
+	releaseMappedContentRebuild(curUpdating);
 
 }
 
@@ -208,7 +208,17 @@ void GenericControllableCommand::updateValueFromTargetAndComponent()
 		ghostValueData = var();
 	}
 
-	isUpdatingContent = curUpdating;
+	releaseMappedContentRebuild(curUpdating);
+}
+
+void GenericControllableCommand::releaseMappedContentRebuild(bool wasUpdating)
+{
+	isUpdatingContent = wasUpdating;
+	// A mapping write that lands on Component is already inside setValue. Pushing
+	// again from here rebuilds until the stack overflows. A user edit is not,
+	// so apply the current color to the new Value parameter once the rebuild is done.
+	if (wasUpdating || applyingMappingInput) return;
+	commandListeners.call(&CommandListener::commandContentChanged);
 }
 
 
@@ -282,6 +292,13 @@ void GenericControllableCommand::updateOperatorOptions()
 
 void GenericControllableCommand::onContainerParameterChanged(Parameter* p)
 {
+	// clearOptions and the mapping push both set these enums while a rebuild is
+	// already running. Handling that here calls straight back into the rebuild.
+	if (isUpdatingContent) return;
+	// A color component written into Component or Operator would rebuild Value
+	// on every mapping tick. Those enums choose the command shape; Value carries the color.
+	if (applyingMappingInput && (p == componentOperator || p == valueOperator)) return;
+
 	if (p == target && (action == SET_VALUE || action == GO_TO_VALUE))
 	{
 		updateComponentFromTarget();

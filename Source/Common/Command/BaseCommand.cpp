@@ -212,6 +212,8 @@ void BaseCommand::setValue(var value, int multiplexIndex)
 
 void BaseCommand::updateMappingInputValue(var value, int multiplexIndex)
 {
+	const bool wasApplying = applyingMappingInput;
+	applyingMappingInput = true;
 	for (auto& pLink : paramLinks) if(pLink != nullptr) pLink->updateMappingInputValue(value, multiplexIndex);
 	if (customValuesManager != nullptr)
 	{
@@ -220,6 +222,7 @@ void BaseCommand::updateMappingInputValue(var value, int multiplexIndex)
 			if (cv->paramLink != nullptr) cv->paramLink->updateMappingInputValue(value, multiplexIndex);
 		}
 	}
+	applyingMappingInput = wasApplying;
 }
 
 void BaseCommand::setInputNamesFromParams(Array<WeakReference<Parameter>> outParams)

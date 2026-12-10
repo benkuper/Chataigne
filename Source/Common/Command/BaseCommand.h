@@ -53,6 +53,11 @@ public:
 	void templateParameterChanged(CommandTemplateParameter * ctp) override;
 	
 	virtual void setMappingValueType(Controllable::Type type);
+	// True while this command is replacing its own parameters. Mapping must not
+	// push a value back in during that window: a linked Component enum would
+	// change, rebuild again, and overflow the stack.
+	virtual bool isRebuildingMappedContent() const { return false; }
+	bool applyingMappingInput = false;
     virtual void trigger(int multiplexIndex = 0); //for trigger, will check validity of module
     virtual void triggerInternal(int multiplexIndex) {} // to be overriden
 	virtual void setValue(var value, int multiplexIndex); //for mapping context

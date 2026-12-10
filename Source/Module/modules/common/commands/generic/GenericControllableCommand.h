@@ -49,6 +49,8 @@ public:
 
 	virtual void updateComponentFromTarget();
 	virtual void updateValueFromTargetAndComponent();
+	void releaseMappedContentRebuild(bool wasUpdating);
+	bool isRebuildingMappedContent() const override { return isUpdatingContent; }
 
 	virtual Controllable* getControllableFromTarget();
 
