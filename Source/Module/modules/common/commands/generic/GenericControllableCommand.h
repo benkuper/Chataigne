@@ -51,6 +51,8 @@ public:
 	virtual void updateValueFromTargetAndComponent();
 	void releaseMappedContentRebuild(bool wasUpdating);
 	bool isRebuildingMappedContent() const override { return isUpdatingContent; }
+	bool componentSelectsSource() const;
+	void setInputNamesFromParams(juce::Array<juce::WeakReference<Parameter>> outParams) override;
 
 	virtual Controllable* getControllableFromTarget();
 

@@ -111,12 +111,22 @@ void GenericControllableCommand::updateComponentFromTarget()
 			}
 		}
 	}
-	componentOperator->setEnabled(hasSubComponents);
+	const bool sourceChoices = !hasSubComponents && inputNames.size() > 1;
+	if (sourceChoices)
+	{
+		// A single lamp channel has no Red/Green/Blue of its own. The dropdown
+		// then chooses which component of the incoming color is sent.
+		componentOperator->clearOptions();
+		for (int i = 0; i < inputNames.size(); ++i)
+			componentOperator->addOption(inputNames[i], i);
+	}
+	componentOperator->setEnabled(hasSubComponents || sourceChoices);
 
 
 	// Keep the saved component until its target supplies the matching options.
 	if (!ghostComponent.isVoid() && componentOperator->setValueWithKey(ghostComponent)) ghostComponent = var();
 	else if (!val.isVoid()) componentOperator->setValueWithData(val);
+	else if (sourceChoices) componentOperator->setValueWithData(0);
 
 	updateValueFromTargetAndComponent();
 
@@ -161,8 +171,8 @@ void GenericControllableCommand::updateValueFromTargetAndComponent()
 		if (!compData.isVoid())
 		{
 			int compEnum = (int)compData;
-			if (compEnum == -1) value = ControllableFactory::createParameterFrom(cTarget);
-			else
+			// Source-component choices reuse the same enum. They must not slice a float channel.
+			if (cTarget->isComplex() && compEnum >= 0)
 			{
 				if (compEnum < cTarget->minimumValue.size())
 				{
@@ -171,6 +181,7 @@ void GenericControllableCommand::updateValueFromTargetAndComponent()
 					value = new FloatParameter("Value", "", 0, minV, maxV);
 				}
 			}
+			else value = ControllableFactory::createParameterFrom(cTarget);
 		}
 
 		targetParam = cTarget;
@@ -202,6 +213,14 @@ void GenericControllableCommand::updateValueFromTargetAndComponent()
 			else if (!isCurrentlyLoadingData && !Engine::mainEngine->isLoadingFile && ghostData.isVoid())
 			{
 				linkParamToMappingIndex(value, 0);
+			}
+
+			if (!cTarget->isComplex() && componentSelectsSource())
+			{
+				const int sourceIndex = jmax(0, (int)componentOperator->getValueData());
+				pLink->mappingValueIndex = sourceIndex;
+				if (pLink->linkType != ParameterLink::MAPPING_INPUT)
+					pLink->setLinkType(ParameterLink::MAPPING_INPUT);
 			}
 		}
 
@@ -434,6 +453,10 @@ void GenericControllableCommand::triggerInternal(int multiplexIndex)
 					{
 						var pVal = p->getValue().clone();
 
+						// Scalar channels have no target sub-component. compOp then names
+						// the source color slot already resolved into val.
+						if (!p->isComplex()) compOp = -1;
+
 						if (compOp == -1)
 						{
 							if (pVal.size() == val.size()) targetValue = val;
@@ -626,10 +649,53 @@ Controllable* GenericControllableCommand::getTargetControllableAtIndex(int multi
 
 void GenericControllableCommand::linkUpdated(ParameterLink* pLink)
 {
+	if (pLink->parameter == componentOperator
+		&& pLink->linkType == ParameterLink::MAPPING_INPUT
+		&& !isCurrentlyLoadingData)
+	{
+		// The circle on Component lists the incoming color. Remember that choice
+		// as the dropdown entry instead of writing the raw float into the enum.
+		const int sourceIndex = pLink->mappingValueIndex;
+		pLink->setLinkType(ParameterLink::NONE);
+		if (componentSelectsSource())
+		{
+			if (componentOperator->getAllKeys() != inputNames)
+				updateComponentFromTarget();
+			componentOperator->setValueWithData(sourceIndex);
+		}
+		else if (value != nullptr)
+		{
+			if (ParameterLink* valueLink = getLinkedParam(value))
+			{
+				valueLink->mappingValueIndex = sourceIndex;
+				if (valueLink->linkType != ParameterLink::MAPPING_INPUT)
+					valueLink->setLinkType(ParameterLink::MAPPING_INPUT);
+			}
+		}
+		return;
+	}
+
 	if (pLink->parameter == target)
 	{
 		if (!isCurrentlyLoadingData) updateComponentFromTarget();
 	}
+}
+
+bool GenericControllableCommand::componentSelectsSource() const
+{
+	if (context != CommandContext::MAPPING || inputNames.size() <= 1 || componentOperator == nullptr) return false;
+	auto* p = dynamic_cast<Parameter*>(const_cast<GenericControllableCommand*>(this)->getControllableFromTarget());
+	return p != nullptr && !p->isComplex() && p->type != Controllable::TRIGGER;
+}
+
+void GenericControllableCommand::setInputNamesFromParams(juce::Array<juce::WeakReference<Parameter>> outParams)
+{
+	BaseCommand::setInputNamesFromParams(outParams);
+	if (isUpdatingContent || isCurrentlyLoadingData || !componentSelectsSource()) return;
+
+	const StringArray keys = componentOperator->getAllKeys();
+	if (keys == inputNames) return;
+	updateComponentFromTarget();
 }
 
 void GenericControllableCommand::listItemUpdated(ParameterLink* pLink, int multiplexIndex)
