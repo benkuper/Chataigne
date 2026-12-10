@@ -1231,6 +1231,7 @@ namespace
 	// snapshot so closing an output never waits for a GL readback.
 	std::vector<std::weak_ptr<CompositionRenderer::CompositionSurface>> shownSurfaces;
 	juce::CriticalSection surfacesLock;
+	std::atomic<bool> displayLinkPacing { false };
 	std::vector<std::unique_ptr<CompositionRenderer::CompositionSurface>> retiredSurfaces;
 	juce::CriticalSection retiredSurfacesLock;
 }
@@ -1282,6 +1283,9 @@ void CompositionRenderer::renderFrame()
 		const ScopedLock lock(activeCuesLock);
 		cues = activeCues;
 	}
+
+	if (auto* timers = MPVTimers::getInstanceWithoutCreating())
+		timers->reportPresentedFrames();
 
 	renderLayers(cues);
 
@@ -1358,7 +1362,7 @@ void CompositionRenderer::CompositionSurface::showGL()
 		shownSurfaces.push_back(self);
 	}
 
-	if (uiRepaintEnabled && presentation == Presentation::buffered)
+	if (uiRepaintEnabled && presentation == Presentation::buffered && !displayLinkPacing.load(std::memory_order_relaxed))
 		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
 
@@ -1556,7 +1560,7 @@ void CompositionRenderer::CompositionSurface::setUIRepaintEnabled(bool enabled)
 	uiRepaintEnabled = enabled;
 	if (!enabled)
 		stopTimer();
-	else if (isShown && presentation == Presentation::buffered)
+	else if (isShown && presentation == Presentation::buffered && !displayLinkPacing.load(std::memory_order_relaxed))
 		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
 
@@ -1604,9 +1608,11 @@ void CompositionRenderer::CompositionSurface::publishDisplayFrame(int w, int h)
 		const ScopedLock l(imageLock);
 		std::swap(latestImage, displayBackImage);
 	}
-	// Coalesce if the message thread is busy. Paint always takes the newest
-	// complete frame rather than resampling on an independent 16 ms timer.
-	triggerAsyncUpdate();
+	imageGeneration.fetch_add(1, std::memory_order_release);
+	// The display link paints on the refresh. Without one, coalesce onto the
+	// message thread so a busy UI still shows the newest frame.
+	if (!displayLinkPacing.load(std::memory_order_relaxed))
+		triggerAsyncUpdate();
 }
 
 static bool sameDisplayScene(const CompositionRenderer::SceneSettings& a, const CompositionRenderer::SceneSettings& b)
@@ -1648,10 +1654,10 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 	}
 #endif
 
-	// Displays follow the holder's own render cadence. A second 16 ms
-	// gate here could skip a whole holder frame when two ticks land close.
-	// Buffered outputs retain their independent readback caps.
-	if (presentation == Presentation::buffered)
+	// On-screen surfaces follow the holder's refresh. A second 16 ms gate
+	// skips a holder frame when two ticks land close together. Network
+	// outputs keep their own readback cap.
+	if (presentation == Presentation::buffered && !uiRepaintEnabled)
 	{
 		const uint32 now = (uint32) Time::getMillisecondCounter();
 		const uint32 minInterval = (uint32) jmax(8, readbackIntervalMs.load(std::memory_order_relaxed));
@@ -1724,7 +1730,7 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 	// A repeated video frame needs neither another readback nor another
 	// fullscreen paint. Edits, animated test cards and layer changes still
 	// present immediately. Network outputs keep their configured cadence.
-	if (presentation == Presentation::display && hasPublishedDisplayFrame && !scene.testCard
+	if (uiRepaintEnabled && hasPublishedDisplayFrame && !scene.testCard
 		&& w == fbWidth && h == fbHeight && currentLayers == publishedLayers && sameDisplayScene(scene, publishedScene))
 		return;
 
@@ -1855,11 +1861,61 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 					const uint8* srcRow = pixelBuffer.getData() + rowBytes * (h - 1 - y);
 					memcpy(bd.getLinePointer(y), srcRow, (size_t) rowBytes);
 				}
+				imageGeneration.fetch_add(1, std::memory_order_release);
+				publishedLayers.swapWith(currentLayers);
+				publishedScene = scene;
+				hasPublishedDisplayFrame = true;
 			}
 		}
 	}
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void CompositionRenderer::CompositionSurface::presentLatestOnVsync()
+{
+	if (!uiRepaintEnabled || !isShown.load(std::memory_order_relaxed)) return;
+	const juce::uint32 generation = imageGeneration.load(std::memory_order_acquire);
+	if (generation == paintedGeneration) return;
+	paintedGeneration = generation;
+	repaint();
+}
+
+void CompositionRenderer::CompositionSurface::followDisplayLink()
+{
+	if (presentation == Presentation::buffered)
+		stopTimer();
+}
+
+void CompositionRenderer::setDisplayLinkPacing(bool enabled)
+{
+	displayLinkPacing.store(enabled, std::memory_order_relaxed);
+	if (!enabled) return;
+
+	juce::Array<CompositionSurface::Ptr> surfaces;
+	{
+		const juce::ScopedLock l(surfacesLock);
+		for (const auto& entry : shownSurfaces)
+			if (auto surface = entry.lock())
+				surfaces.add(std::move(surface));
+	}
+	for (const auto& surface : surfaces)
+		surface->followDisplayLink();
+}
+
+void CompositionRenderer::presentOnVsync()
+{
+	if (!displayLinkPacing.load(std::memory_order_relaxed)) return;
+
+	juce::Array<CompositionSurface::Ptr> surfaces;
+	{
+		const juce::ScopedLock l(surfacesLock);
+		for (const auto& entry : shownSurfaces)
+			if (auto surface = entry.lock())
+				surfaces.add(std::move(surface));
+	}
+	for (const auto& surface : surfaces)
+		surface->presentLatestOnVsync();
 }
 
 CompositionRenderer::SharedTextureOutput::SharedTextureOutput(Sequence* sequenceFilter, VideoLayer* layerFilter)

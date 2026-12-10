@@ -391,9 +391,14 @@ void MPVPlayer::setupMPV()
 		// Timeline drives play/pause/seek; we present into an FBO. Syncing video
 		// to the audio clock (video-sync=audio) made playback hitch for several
 		// seconds whenever CoreAudio was opening / buffering after a Sound Card
-		// route — ao=null looked smooth because that clock is instant.
+		// route. display-resample would retune that audio. display-desync locks
+		// the picture to the refresh the holder reports, and leaves audio on its
+		// own clock. Fall back to desync if this libmpv has no display-sync.
 		setOption("video-timing-offset", "0");
-		setOption("video-sync", "desync");
+		if (mpv_set_option_string(mpv, "video-sync", "display-desync") < 0)
+			setOption("video-sync", "desync");
+		else
+			setOption("video-sync-max-video-change", "0.2");
 		setOption("framedrop", "vo");
 		setOption("opengl-swapinterval", "0");
 		// Keep decoding while paused so Play does not wait to refill the queues.
@@ -602,6 +607,18 @@ bool MPVPlayer::renderFrameGL(juce::OpenGLFrameBuffer& frameBuffer, bool forceRe
 	if (!fileInfo.fileLoaded || (!glFramePending && !forceRedraw))
 		return false;
 
+	mpv_render_frame_info nextFrame {};
+	mpv_render_param infoParam[] = {
+		{ MPV_RENDER_PARAM_NEXT_FRAME_INFO, &nextFrame },
+		{ MPV_RENDER_PARAM_INVALID, nullptr }
+	};
+	const bool frameInfoOk = mpv_render_context_get_info(mpv_gl, infoParam[0]) >= 0;
+	// A display-sync repeat is the same picture held for another refresh.
+	// Rendering it keeps mpv's queue moving, but it must not force another
+	// full-frame readback.
+	const bool repeatFrame = frameInfoOk
+		&& (nextFrame.flags & MPV_RENDER_FRAME_INFO_REPEAT) != 0;
+
 	int frameBufferToPasstoMPV = static_cast<int>(frameBuffer.getFrameBufferID());
 	mpv_opengl_fbo mpfbo{
 		frameBufferToPasstoMPV,
@@ -631,9 +648,16 @@ bool MPVPlayer::renderFrameGL(juce::OpenGLFrameBuffer& frameBuffer, bool forceRe
 	}
 
 	glFramePending = false;
-	// This only fills an intermediate FBO. There is no display/vsync swap
-	// here to report to mpv.
-	return true;
+	// The FBO fill is not the display flip. reportPresentedFrame() runs once
+	// per refresh from the holder, when the screen actually takes the frame.
+	return !repeatFrame;
+}
+
+void MPVPlayer::reportPresentedFrame()
+{
+	if (playerMode != Mode::Playback || mpv_gl == nullptr) return;
+	if (!fileInfo.fileLoaded || shutdownRequested.load(std::memory_order_relaxed)) return;
+	mpv_render_context_report_swap(mpv_gl);
 }
 
 bool MPVPlayer::load(const String& path, double startTime)
@@ -2089,23 +2113,41 @@ MPVTimers::MPVTimers()
 
 MPVTimers::~MPVTimers() {
 	stopTimer();
+	const juce::ScopedLock lock(playersLock);
 	players.clear();
 }
 
 void MPVTimers::registerMPV(MPVPlayer* vm)
 {
+	const juce::ScopedLock lock(playersLock);
 	players.addIfNotAlreadyThere(vm);
 }
 
 void MPVTimers::unregisterMPV(MPVPlayer* vm)
 {
+	const juce::ScopedLock lock(playersLock);
 	players.removeAllInstancesOf(vm);
+}
+
+void MPVTimers::reportPresentedFrames()
+{
+	juce::Array<MPVPlayer*> copy;
+	{
+		const juce::ScopedLock lock(playersLock);
+		copy = players;
+	}
+	for (auto* p : copy)
+		if (p != nullptr)
+			p->reportPresentedFrame();
 }
 
 void MPVTimers::timerCallback()
 {
-	for (auto p : players)
+	juce::Array<MPVPlayer*> copy;
 	{
-		p->pullEvents();
+		const juce::ScopedLock lock(playersLock);
+		copy = players;
 	}
+	for (auto p : copy)
+		p->pullEvents();
 }

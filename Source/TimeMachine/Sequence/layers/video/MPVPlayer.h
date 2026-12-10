@@ -39,8 +39,14 @@ public:
 
 	void registerMPV(MPVPlayer* vm);
 	void unregisterMPV(MPVPlayer* vm);
+	// Holder GL thread, once per presented refresh. Tells libmpv when the
+	// display actually flipped so display-sync can repeat frames evenly.
+	void reportPresentedFrames();
 
 	void timerCallback() override;
+
+private:
+	juce::CriticalSection playersLock;
 };
 
 class MPVPlayer :
@@ -123,6 +129,7 @@ public:
 	// MPV Stuff
 	void onMPVUpdate();
 	void onMPVWakeup();
+	void reportPresentedFrame();
 
 	// Internal state
 	bool shouldLoop = false;
