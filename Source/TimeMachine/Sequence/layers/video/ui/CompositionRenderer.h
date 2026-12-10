@@ -131,6 +131,15 @@ namespace CompositionRenderer
 
 	// Holder GL thread. Render the layers and all output surfaces from one snapshot.
 	void renderFrame();
+	// Message thread. Paint on-screen surfaces whose image changed since the
+	// previous display refresh. NDI/OMT do not use this.
+	void presentOnVsync();
+	// Message thread. When a display link is pacing presentation, UI surfaces
+	// stop their own 16 ms repaint timers and playback players lock to that refresh.
+	void setDisplayLinkPacing(bool enabled);
+	// Any thread. True only after a display link has started. Windows and Linux
+	// stay false and keep the b4 presentation clock.
+	bool isDisplayLinkPacing();
 	// Message thread. After detaching the holder, finish any retirements that
 	// were queued while the message loop was shutting down.
 	void drainRetiredSurfaces();
@@ -187,6 +196,8 @@ namespace CompositionRenderer
 
 		void paint(juce::Graphics& g) override;
 		void resized() override;
+		void presentLatestOnVsync();
+		void followDisplayLink();
 
 	private:
 		CompositionSurface(VideoGLContext* holder, Presentation presentation);
@@ -257,6 +268,8 @@ namespace CompositionRenderer
 
 		// Image last produced on the holder GL thread, painted on the UI thread.
 		juce::Image latestImage;
+		std::atomic<juce::uint32> imageGeneration { 0 };
+		juce::uint32 paintedGeneration = 0;
 		juce::Image displayBackImage;
 		juce::CriticalSection imageLock;
 

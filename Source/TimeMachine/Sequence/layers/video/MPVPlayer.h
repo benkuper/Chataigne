@@ -39,8 +39,18 @@ public:
 
 	void registerMPV(MPVPlayer* vm);
 	void unregisterMPV(MPVPlayer* vm);
+	// Holder GL thread, once per presented refresh. Tells libmpv when the
+	// display actually flipped so display-sync can repeat frames evenly.
+	// Players that stayed on desync ignore it.
+	void reportPresentedFrames();
+	// Message thread. Switch existing players to display-desync once a display
+	// link is pacing. No effect on Windows and Linux, where no link starts.
+	void enableDisplaySync();
 
 	void timerCallback() override;
+
+private:
+	juce::CriticalSection playersLock;
 };
 
 class MPVPlayer :
@@ -123,6 +133,8 @@ public:
 	// MPV Stuff
 	void onMPVUpdate();
 	void onMPVWakeup();
+	void reportPresentedFrame();
+	void enableDisplaySync();
 
 	// Internal state
 	bool shouldLoop = false;
@@ -236,4 +248,7 @@ public:
 	std::atomic<bool> shutdownComplete{ false };
 	std::atomic<bool> frameUpdatePending{ false };
 	bool glFramePending = false; // holder GL thread only
+	// Set only when video-sync=display-desync was accepted. report_swap stays
+	// off for desync, which is the clock Windows keeps.
+	std::atomic<bool> usesDisplaySync { false };
 };
