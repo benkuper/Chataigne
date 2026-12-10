@@ -13,8 +13,130 @@
 #include "Common/CommonIncludes.h"
 #include "ui/CompositionRenderer.h"
 
+#if JUCE_MAC
+#include <dlfcn.h>
+#endif
+
 using namespace juce;
 using namespace juce::gl;
+
+namespace
+{
+#if JUCE_MAC
+	// Loaded at runtime so this unity build does not include CoreGraphics
+	// headers after `using namespace juce` (that makes Point ambiguous).
+	struct MacRefreshTime
+	{
+		int64_t timeValue;
+		int32_t timeScale;
+		int32_t flags;
+	};
+
+	using MacDisplayLinkRef = void*;
+	using MacDisplayCallback = int (*)(MacDisplayLinkRef, const void*, const void*, uint64_t, uint64_t*, void*);
+
+	struct MacDisplayLinkApi
+	{
+		int (*create)(uint32_t, MacDisplayLinkRef*) = nullptr;
+		int (*setCallback)(MacDisplayLinkRef, MacDisplayCallback, void*) = nullptr;
+		int (*start)(MacDisplayLinkRef) = nullptr;
+		int (*stop)(MacDisplayLinkRef) = nullptr;
+		void (*release)(MacDisplayLinkRef) = nullptr;
+		MacRefreshTime (*nominalPeriod)(MacDisplayLinkRef) = nullptr;
+		uint32_t (*mainDisplay)() = nullptr;
+
+		bool resolve()
+		{
+			dlopen("/System/Library/Frameworks/CoreVideo.framework/CoreVideo", RTLD_LAZY);
+			dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY);
+			create = reinterpret_cast<decltype(create)>(dlsym(RTLD_DEFAULT, "CVDisplayLinkCreateWithCGDisplay"));
+			setCallback = reinterpret_cast<decltype(setCallback)>(dlsym(RTLD_DEFAULT, "CVDisplayLinkSetOutputCallback"));
+			start = reinterpret_cast<decltype(start)>(dlsym(RTLD_DEFAULT, "CVDisplayLinkStart"));
+			stop = reinterpret_cast<decltype(stop)>(dlsym(RTLD_DEFAULT, "CVDisplayLinkStop"));
+			release = reinterpret_cast<decltype(release)>(dlsym(RTLD_DEFAULT, "CVDisplayLinkRelease"));
+			nominalPeriod = reinterpret_cast<decltype(nominalPeriod)>(dlsym(RTLD_DEFAULT, "CVDisplayLinkGetNominalOutputVideoRefreshPeriod"));
+			mainDisplay = reinterpret_cast<decltype(mainDisplay)>(dlsym(RTLD_DEFAULT, "CGMainDisplayID"));
+			return create != nullptr && setCallback != nullptr && start != nullptr && stop != nullptr
+				&& release != nullptr && nominalPeriod != nullptr && mainDisplay != nullptr;
+		}
+	};
+#endif
+
+	class VideoDisplayLink : private AsyncUpdater
+	{
+	public:
+		void start()
+		{
+#if JUCE_MAC
+			if (link != nullptr) return;
+
+			MacDisplayLinkApi api;
+			if (!api.resolve()) return;
+			this->api = api;
+
+			MacDisplayLinkRef created = nullptr;
+			if (api.create(api.mainDisplay(), &created) != 0 || created == nullptr)
+				return;
+
+			link = created;
+			api.setCallback(link, &outputCallback, this);
+
+			const MacRefreshTime nominal = api.nominalPeriod(link);
+			constexpr int indefinite = 1;
+			if ((nominal.flags & indefinite) == 0 && nominal.timeScale > 0 && nominal.timeValue > 0)
+				periodMs.store(jlimit(4.0, 40.0, 1000.0 * (double)nominal.timeValue / (double)nominal.timeScale));
+
+			if (api.start(link) != 0)
+			{
+				api.release(link);
+				link = nullptr;
+				return;
+			}
+
+			NLOG("Video", "Display link period " << String(periodMs.load(), 2) << " ms");
+			CompositionRenderer::setDisplayLinkPacing(true);
+#endif
+		}
+
+		void stop()
+		{
+			CompositionRenderer::setDisplayLinkPacing(false);
+#if JUCE_MAC
+			if (link == nullptr) return;
+			if (api.stop != nullptr) api.stop(link);
+			if (api.release != nullptr) api.release(link);
+			link = nullptr;
+			cancelPendingUpdate();
+#endif
+		}
+
+		double refreshPeriodMs() const { return periodMs.load(); }
+
+	private:
+#if JUCE_MAC
+		static int outputCallback(MacDisplayLinkRef, const void*, const void*, uint64_t, uint64_t*, void* context)
+		{
+			static_cast<VideoDisplayLink*>(context)->triggerAsyncUpdate();
+			return 0;
+		}
+
+		MacDisplayLinkApi api;
+		MacDisplayLinkRef link = nullptr;
+#endif
+		std::atomic<double> periodMs { 1000.0 / 60.0 };
+
+		void handleAsyncUpdate() override
+		{
+			CompositionRenderer::presentOnVsync();
+		}
+	};
+
+	VideoDisplayLink& videoDisplayLink()
+	{
+		static VideoDisplayLink link;
+		return link;
+	}
+}
 
 juce_ImplementSingleton(VideoGLContext)
 
@@ -137,11 +259,13 @@ void VideoGLContext::setup(juce::Component* topLevelComponent)
 	offScreenRenderComponent.addComponentListener(this);
 	parent = topLevelComponent;
 
+	// Applied again once the native context exists. Calling it here is a no-op.
 	context.setSwapInterval(0);
 	context.setRenderer(this);
 	context.setContinuousRepainting(true);
 	context.setComponentPaintingEnabled(false);
 	context.attachTo(offScreenRenderComponent);
+	videoDisplayLink().start();
 	startTimerHz(60);
 }
 
@@ -152,6 +276,7 @@ void VideoGLContext::detach()
 {
 	jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
 	stopTimer();
+	videoDisplayLink().stop();
 	CompositionRenderer::clearActiveCues();
 
 	if (parent != nullptr)
@@ -368,6 +493,13 @@ void VideoGLContext::newOpenGLContextCreated()
 
 	NLOG("Video", "OpenGL init :\n" << openGLInfo);
 
+#if JUCE_MAC
+	// setSwapInterval before attach never reached the native context, so JUCE
+	// left this 1x1 view at interval 1. An occluded view then sleeps in 16 ms
+	// steps, which walks against the real refresh. The display link paces us.
+	context.setSwapInterval(0);
+#endif
+
 	// The holder's native context only exists now : hand it to the surfaces that
 	// registered earlier (message thread, because it creates their contexts).
 	juce::MessageManager::getInstance()->callAsync([this]
@@ -390,12 +522,12 @@ void VideoGLContext::newOpenGLContextCreated()
 
 void VideoGLContext::renderOpenGL()
 {
-	double t = Time::getMillisecondCounterHiRes();
+	const double t = Time::getMillisecondCounterHiRes();
+	const double periodMs = videoDisplayLink().refreshPeriodMs();
 
-	// 60fps ceiling : the surfaces read back every 16ms, so rendering faster
-	// only burns GPU time (and keeps the mpv core busy, which stalls synchronous
-	// calls on the message thread).
-	if (t - timeAtRender < 16.0) return;
+	// One present per refresh. A second trigger inside the same refresh is
+	// dropped. A late callback renders once and does not catch up with a burst.
+	if (timeAtRender != 0.0 && t - timeAtRender < periodMs * 0.5) return;
 	timeAtRender = t;
 
 	CompositionRenderer::renderFrame();

@@ -592,6 +592,7 @@ namespace
 	CriticalSection layerFBOLock;
 	Array<CompositionRenderer::Cue> activeCues;
 	CriticalSection activeCuesLock;
+	bool pictureChangedThisFrame = true;
 
 	void drawFullscreenQuad()
 	{
@@ -780,6 +781,8 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 		}
 	}
 
+	pictureChangedThisFrame = false;
+
 	for (auto& c : cues)
 	{
 		VideoPlayerEngine* engine = c.engine;
@@ -828,12 +831,17 @@ static void renderLayers(const Array<CompositionRenderer::Cue>& cues)
 			entry->lastThumbnailRequestTime = -1.0;
 			entry->fbo.release();
 			entry->fbo.initialise(VideoGLContext::getInstance()->context, w, h);
+			pictureChangedThisFrame = true;
 		}
 
 		// Always render while the engine is active. Skipping renderGL during seek
 		// (hold-frame) stopped mpv swap/update and froze video for ~1–2s while
 		// CoreAudio kept going — matching "few frames, freeze, then audio hitch".
 		engine->renderGL(entry->fbo);
+		if (auto* mpv = dynamic_cast<MPVPlayer*>(engine))
+			pictureChangedThisFrame = pictureChangedThisFrame || !mpv->lastFrameWasRepeat();
+		else
+			pictureChangedThisFrame = true;
 
 		// Never glReadPixels during playback: a full-res readback on the holder
 		// GL thread stalls compositing (video freezes, audio continues, then both
@@ -1178,6 +1186,7 @@ namespace
 	// holder GL thread composites them under the same lock).
 	juce::Array<CompositionRenderer::CompositionSurface*> shownSurfaces;
 	juce::CriticalSection surfacesLock;
+	std::atomic<bool> displayLinkPacing { false };
 }
 
 void CompositionRenderer::prepareDeferredPlayerGL()
@@ -1221,6 +1230,9 @@ void CompositionRenderer::renderFrame()
 	// Prefetch / insert can queue loadfile before the first GL frame. Create
 	// mpv render contexts here so deferred loads are not stuck forever.
 	prepareDeferredPlayerGL();
+
+	if (auto* timers = MPVTimers::getInstanceWithoutCreating())
+		timers->reportPresentedFrames();
 
 	Array<Cue> cues;
 	{
@@ -1269,7 +1281,7 @@ void CompositionRenderer::CompositionSurface::showGL()
 		shownSurfaces.addIfNotAlreadyThere(this);
 	}
 
-	if (uiRepaintEnabled && presentation == Presentation::buffered)
+	if (uiRepaintEnabled && presentation == Presentation::buffered && !displayLinkPacing.load(std::memory_order_relaxed))
 		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
 
@@ -1448,7 +1460,7 @@ void CompositionRenderer::CompositionSurface::setUIRepaintEnabled(bool enabled)
 	uiRepaintEnabled = enabled;
 	if (!enabled)
 		stopTimer();
-	else if (isShown && presentation == Presentation::buffered)
+	else if (isShown && presentation == Presentation::buffered && !displayLinkPacing.load(std::memory_order_relaxed))
 		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
 
@@ -1484,9 +1496,11 @@ void CompositionRenderer::CompositionSurface::publishMonitorFrame(int w, int h)
 		const ScopedLock l(imageLock);
 		std::swap(latestImage, monitorBackImage);
 	}
-	// Coalesce if the message thread is busy. Paint always takes the newest
-	// complete frame rather than resampling on an independent 16 ms timer.
-	triggerAsyncUpdate();
+	imageGeneration.fetch_add(1, std::memory_order_release);
+	// The display link paints on the refresh. Without one, coalesce onto the
+	// message thread so a busy UI still shows the newest frame.
+	if (!displayLinkPacing.load(std::memory_order_relaxed))
+		triggerAsyncUpdate();
 }
 
 void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& cues)
@@ -1495,16 +1509,20 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 	const int h = getHeight();
 	if (w <= 0 || h <= 0) return;
 
-	// The monitor follows the holder's own render cadence. A second 16 ms
-	// gate here could skip a whole holder frame when two ticks land close.
-	// Buffered outputs retain their independent readback caps.
-	if (presentation == Presentation::buffered)
+	// On-screen surfaces follow the holder's refresh. A second 16 ms gate
+	// skips a holder frame when two ticks land close together. Network
+	// outputs keep their own readback cap.
+	if (presentation == Presentation::buffered && !uiRepaintEnabled)
 	{
 		const uint32 now = (uint32) Time::getMillisecondCounter();
 		const uint32 minInterval = (uint32) jmax(8, readbackIntervalMs.load(std::memory_order_relaxed));
 		if (lastReadbackTime != 0 && now - lastReadbackTime < minInterval) return;
 		lastReadbackTime = now;
 	}
+
+	if (uiRepaintEnabled && !settings.testCard && !pictureChangedThisFrame
+		&& imageGeneration.load(std::memory_order_relaxed) != 0)
+		return;
 
 	if (vidHolder == nullptr) return;
 
@@ -1685,11 +1703,56 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 					const uint8* srcRow = pixelBuffer.getData() + rowBytes * (h - 1 - y);
 					memcpy(bd.getLinePointer(y), srcRow, (size_t) rowBytes);
 				}
+				imageGeneration.fetch_add(1, std::memory_order_release);
 			}
 		}
 	}
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void CompositionRenderer::CompositionSurface::presentLatestOnVsync()
+{
+	if (!uiRepaintEnabled || !isShown) return;
+	const juce::uint32 generation = imageGeneration.load(std::memory_order_acquire);
+	if (generation == paintedGeneration) return;
+	paintedGeneration = generation;
+	repaint();
+}
+
+void CompositionRenderer::CompositionSurface::followDisplayLink()
+{
+	if (presentation == Presentation::buffered)
+		stopTimer();
+}
+
+void CompositionRenderer::setDisplayLinkPacing(bool enabled)
+{
+	displayLinkPacing.store(enabled, std::memory_order_relaxed);
+	if (!enabled) return;
+
+	juce::Array<CompositionSurface*> surfaces;
+	{
+		const juce::ScopedLock l(surfacesLock);
+		surfaces = shownSurfaces;
+	}
+	for (auto* surface : surfaces)
+		if (surface != nullptr)
+			surface->followDisplayLink();
+}
+
+void CompositionRenderer::presentOnVsync()
+{
+	if (!displayLinkPacing.load(std::memory_order_relaxed)) return;
+
+	juce::Array<CompositionSurface*> surfaces;
+	{
+		const juce::ScopedLock l(surfacesLock);
+		surfaces = shownSurfaces;
+	}
+	for (auto* surface : surfaces)
+		if (surface != nullptr)
+			surface->presentLatestOnVsync();
 }
 
 CompositionRenderer::SharedTextureOutput::SharedTextureOutput(Sequence* sequenceFilter, VideoLayer* layerFilter)

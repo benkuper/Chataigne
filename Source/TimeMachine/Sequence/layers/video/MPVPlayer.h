@@ -39,8 +39,13 @@ public:
 
 	void registerMPV(MPVPlayer* vm);
 	void unregisterMPV(MPVPlayer* vm);
+	// Holder GL thread, once per presented refresh.
+	void reportPresentedFrames();
 
 	void timerCallback() override;
+
+private:
+	juce::CriticalSection playersLock;
 };
 
 class MPVPlayer :
@@ -122,6 +127,9 @@ public:
 	// MPV Stuff
 	void onMPVUpdate();
 	void onMPVWakeup();
+	void reportPresentedFrame();
+	// True when the last renderGL() only repeated the picture already on screen.
+	bool lastFrameWasRepeat() const { return repeatedFrame; }
 
 	// Internal state
 	bool shouldLoop = false;
@@ -234,4 +242,5 @@ public:
 	std::atomic<bool> shutdownCommandComplete{ false };
 	std::atomic<bool> shutdownComplete{ false };
 	std::atomic<bool> frameUpdatePending{ false };
+	bool repeatedFrame = false; // holder GL thread only
 };
