@@ -135,8 +135,11 @@ namespace CompositionRenderer
 	// previous display refresh. NDI/OMT do not use this.
 	void presentOnVsync();
 	// Message thread. When a display link is pacing presentation, UI surfaces
-	// stop their own 16 ms repaint timers.
+	// stop their own 16 ms repaint timers and playback players lock to that refresh.
 	void setDisplayLinkPacing(bool enabled);
+	// Any thread. True only after a display link has started. Windows and Linux
+	// stay false and keep the b4 presentation clock.
+	bool isDisplayLinkPacing();
 	// Message thread. After detaching the holder, finish any retirements that
 	// were queued while the message loop was shutting down.
 	void drainRetiredSurfaces();

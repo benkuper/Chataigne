@@ -1284,8 +1284,11 @@ void CompositionRenderer::renderFrame()
 		cues = activeCues;
 	}
 
-	if (auto* timers = MPVTimers::getInstanceWithoutCreating())
-		timers->reportPresentedFrames();
+	// report_swap is the clock for display-desync. Without a display link the
+	// players stay on desync and must not hear a swap report.
+	if (displayLinkPacing.load(std::memory_order_relaxed))
+		if (auto* timers = MPVTimers::getInstanceWithoutCreating())
+			timers->reportPresentedFrames();
 
 	renderLayers(cues);
 
@@ -1654,10 +1657,11 @@ void CompositionRenderer::CompositionSurface::renderSurfaceGL(const Array<Cue>& 
 	}
 #endif
 
-	// On-screen surfaces follow the holder's refresh. A second 16 ms gate
-	// skips a holder frame when two ticks land close together. Network
-	// outputs keep their own readback cap.
-	if (presentation == Presentation::buffered && !uiRepaintEnabled)
+	// Without a display link every buffered surface keeps its readback cap,
+	// including the preview. With one, on-screen surfaces follow the holder
+	// and only network outputs keep the cap.
+	if (presentation == Presentation::buffered
+		&& !(displayLinkPacing.load(std::memory_order_relaxed) && uiRepaintEnabled))
 	{
 		const uint32 now = (uint32) Time::getMillisecondCounter();
 		const uint32 minInterval = (uint32) jmax(8, readbackIntervalMs.load(std::memory_order_relaxed));
@@ -1887,10 +1891,18 @@ void CompositionRenderer::CompositionSurface::followDisplayLink()
 		stopTimer();
 }
 
+bool CompositionRenderer::isDisplayLinkPacing()
+{
+	return displayLinkPacing.load(std::memory_order_relaxed);
+}
+
 void CompositionRenderer::setDisplayLinkPacing(bool enabled)
 {
 	displayLinkPacing.store(enabled, std::memory_order_relaxed);
 	if (!enabled) return;
+
+	if (auto* timers = MPVTimers::getInstanceWithoutCreating())
+		timers->enableDisplaySync();
 
 	juce::Array<CompositionSurface::Ptr> surfaces;
 	{

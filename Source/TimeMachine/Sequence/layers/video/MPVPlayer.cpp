@@ -392,13 +392,20 @@ void MPVPlayer::setupMPV()
 		// to the audio clock (video-sync=audio) made playback hitch for several
 		// seconds whenever CoreAudio was opening / buffering after a Sound Card
 		// route. display-resample would retune that audio. display-desync locks
-		// the picture to the refresh the holder reports, and leaves audio on its
-		// own clock. Fall back to desync if this libmpv has no display-sync.
+		// the picture to a reported refresh and leaves audio on its own clock.
+		// It is only used while a display link is pacing that report. Without
+		// one (Windows, Linux, or a Mac link that failed to start) playback
+		// stays on desync, the clock the Windows build is stable on.
 		setOption("video-timing-offset", "0");
-		if (mpv_set_option_string(mpv, "video-sync", "display-desync") < 0)
-			setOption("video-sync", "desync");
-		else
+		usesDisplaySync.store(false, std::memory_order_relaxed);
+		if (CompositionRenderer::isDisplayLinkPacing()
+			&& mpv_set_option_string(mpv, "video-sync", "display-desync") >= 0)
+		{
 			setOption("video-sync-max-video-change", "0.2");
+			usesDisplaySync.store(true, std::memory_order_relaxed);
+		}
+		else
+			setOption("video-sync", "desync");
 		setOption("framedrop", "vo");
 		setOption("opengl-swapinterval", "0");
 		// Keep decoding while paused so Play does not wait to refill the queues.
@@ -653,8 +660,18 @@ bool MPVPlayer::renderFrameGL(juce::OpenGLFrameBuffer& frameBuffer, bool forceRe
 	return !repeatFrame;
 }
 
+void MPVPlayer::enableDisplaySync()
+{
+	if (usesDisplaySync.load(std::memory_order_relaxed)) return;
+	if (playerMode != Mode::Playback || mpv == nullptr) return;
+	if (mpv_set_property_string(mpv, "video-sync", "display-desync") < 0) return;
+	mpv_set_property_string(mpv, "video-sync-max-video-change", "0.2");
+	usesDisplaySync.store(true, std::memory_order_release);
+}
+
 void MPVPlayer::reportPresentedFrame()
 {
+	if (!usesDisplaySync.load(std::memory_order_acquire)) return;
 	if (playerMode != Mode::Playback || mpv_gl == nullptr) return;
 	if (!fileInfo.fileLoaded || shutdownRequested.load(std::memory_order_relaxed)) return;
 	mpv_render_context_report_swap(mpv_gl);
@@ -2127,6 +2144,18 @@ void MPVTimers::unregisterMPV(MPVPlayer* vm)
 {
 	const juce::ScopedLock lock(playersLock);
 	players.removeAllInstancesOf(vm);
+}
+
+void MPVTimers::enableDisplaySync()
+{
+	juce::Array<MPVPlayer*> copy;
+	{
+		const juce::ScopedLock lock(playersLock);
+		copy = players;
+	}
+	for (auto* p : copy)
+		if (p != nullptr)
+			p->enableDisplaySync();
 }
 
 void MPVTimers::reportPresentedFrames()

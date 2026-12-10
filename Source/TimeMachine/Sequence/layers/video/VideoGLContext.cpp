@@ -526,11 +526,13 @@ void VideoGLContext::newOpenGLContextCreated()
 void VideoGLContext::renderOpenGL()
 {
 	const double t = Time::getMillisecondCounterHiRes();
-	const double periodMs = videoDisplayLink().refreshPeriodMs();
-
-	// One present per refresh. A second trigger inside the same refresh is
-	// dropped. A late callback renders once and does not catch up with a burst.
-	if (timeAtRender != 0.0 && t - timeAtRender < periodMs * 0.5) return;
+	// A running display link measures the refresh, so a second render inside
+	// that period is dropped. Without one, keep the 16 ms ceiling: rendering
+	// faster than the readback only burns GPU time and stalls the message thread.
+	const double minGapMs = CompositionRenderer::isDisplayLinkPacing()
+		? videoDisplayLink().refreshPeriodMs() * 0.5
+		: 16.0;
+	if (t - timeAtRender < minGapMs) return;
 	timeAtRender = t;
 
 	CompositionRenderer::renderFrame();
