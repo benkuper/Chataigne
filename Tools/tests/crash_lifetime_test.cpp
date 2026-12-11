@@ -1,6 +1,7 @@
 #include "MainIncludes.h"
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "TimeMachine/Sequence/layers/video/MPVPlayer.h"
+#include "TimeMachine/Sequence/layers/video/VideoGLContext.h"
 #include "TimeMachine/Sequence/layers/video/ui/CompositionRenderer.h"
 #include "Common/Command/BaseCommandHandler.h"
 #include "Module/ModuleCommandTester.h"
@@ -52,6 +53,71 @@ static void testVideoSurfaceRetirement()
 
     pumpMessages(30);
     check(component == nullptr, "the message thread retires the closed video surface");
+}
+
+static void testVideoIdleLifecycle()
+{
+    Component host;
+    host.setSize(64, 64);
+    host.addToDesktop(0);
+    host.setVisible(true);
+    auto* holder = VideoGLContext::getInstance();
+    holder->setup(&host);
+
+    auto* manager = ChataigneSequenceManager::getInstance();
+    auto* sequence = static_cast<ChataigneSequence*>(manager->addItem());
+    auto* layer = new ChataigneVideoLayer(sequence, var());
+    sequence->layerManager->addItem(layer);
+    pumpMessages(50);
+    auto* player = static_cast<MPVPlayer*>(layer->moviePlayer.get());
+    check(!holder->context.isAttached() && player->mpv == nullptr && player->pipeThread == nullptr,
+        "an empty video layer leaves OpenGL, mpv and its audio pipe idle");
+
+    const TemporaryFile still(".png");
+    {
+        Image image(Image::RGB, 64, 32, true);
+        Graphics g(image);
+        g.fillAll(Colours::red);
+        FileOutputStream stream(still.getFile());
+        check(stream.openedOk() && PNGImageFormat().writeImageToStream(image, stream),
+            "write a still image for the video idle test");
+    }
+
+    auto surface = CompositionRenderer::CompositionSurface::create(holder);
+    surface->setSize(64, 32);
+    auto* clip = layer->createVideoClip();
+    layer->clipManager.addItem(clip);
+    clip->filePath->setValue(still.getFile().getFullPathName());
+    surface->showGL();
+    for (int i = 0; i < 250; ++i)
+    {
+        const auto image = surface->getLatestImage();
+        if (image.isValid() && image.getPixelAt(32, 16).getRed() > 200) break;
+        pumpMessages(20);
+    }
+    const auto frame = surface->getLatestImage();
+    check(holder->context.isAttached() && player->isGLInit()
+        && frame.isValid() && frame.getPixelAt(32, 16).getRed() > 200,
+        "the first clip initializes playback and reaches the compositor");
+
+    surface->hideGL();
+    pumpMessages(50);
+    check(holder->context.isAttached(), "hiding the preview keeps an active player alive");
+    layer->clipManager.removeItem(clip, false);
+    for (int i = 0; i < 250 && holder->context.isAttached(); ++i) pumpMessages(20);
+    check(!holder->context.isAttached() && !MPVPlayer::hasDeferredPlayers()
+        && !MPVTimers::getInstance()->isTimerRunning() && !surface->getLatestImage().isValid(),
+        "removing the last clip releases the context, timers and retained preview frame");
+
+    surface->showGL();
+    for (int i = 0; i < 250 && !surface->getLatestImage().isValid(); ++i) pumpMessages(20);
+    check(holder->context.isAttached() && surface->getLatestImage().isValid(),
+        "an output can render after the context was released");
+    surface->hideGL();
+    pumpMessages(50);
+    check(!holder->context.isAttached(), "closing the last output returns the holder to idle");
+    manager->removeItem(sequence, false);
+    holder->detach();
 }
 
 struct CallbackListener : ParameterListener
@@ -408,6 +474,7 @@ int main(int argc, char** argv)
             testAudioModuleDestruction();
             testAudioCommandTeardown();
             testVideoSurfaceRetirement();
+            testVideoIdleLifecycle();
             testPresetInterpolation();
             std::cout << "Crash lifetime regression tests passed\n";
         }

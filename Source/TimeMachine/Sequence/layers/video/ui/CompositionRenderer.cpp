@@ -1303,6 +1303,21 @@ void CompositionRenderer::renderFrame()
 		surface->renderSurfaceGL(cues);
 }
 
+void CompositionRenderer::releaseGLResources()
+{
+	layerFBOs.clear();
+	for (const auto program : { compositorGL.program, warpGL.program, homographyGL.program })
+		if (program != 0) glDeleteProgram(program);
+	compositorGL = {};
+	warpGL = {};
+	homographyGL = {};
+
+	const ScopedLock lock(surfacesLock);
+	for (const auto& entry : shownSurfaces)
+		if (auto surface = entry.lock())
+			surface->releaseResourcesGL();
+}
+
 void CompositionRenderer::drainRetiredSurfaces()
 {
 	std::vector<std::unique_ptr<CompositionSurface>> surfaces;
@@ -1365,6 +1380,8 @@ void CompositionRenderer::CompositionSurface::showGL()
 		shownSurfaces.push_back(self);
 	}
 
+	if (vidHolder != nullptr) vidHolder->retainRendering();
+
 	if (uiRepaintEnabled && presentation == Presentation::buffered && !displayLinkPacing.load(std::memory_order_relaxed))
 		startTimerHz(jlimit(1, 60, 1000 / jmax(1, getReadbackIntervalMs())));
 }
@@ -1384,6 +1401,39 @@ void CompositionRenderer::CompositionSurface::hideGL()
 	}
 
 	cancelPendingUpdate();
+	if (isShowing()) repaint();
+
+	if (vidHolder != nullptr)
+	{
+		// Release the targets after any frame that already captured this surface.
+		// The holder drains queued GL work before detaching its context.
+		if (vidHolder->getRawContext() != nullptr)
+			if (auto surface = self.lock())
+				vidHolder->callOnGLThread([surface](OpenGLContext&)
+				{
+					if (!surface->isShown.load()) surface->releaseResourcesGL();
+				}, false);
+
+		vidHolder->releaseRendering();
+	}
+}
+
+void CompositionRenderer::CompositionSurface::releaseResourcesGL()
+{
+	if (glTargets != nullptr)
+	{
+		glTargets->release();
+		glTargets.reset();
+	}
+
+	hasPublishedDisplayFrame = false;
+	lastReadbackTime = 0;
+	const ScopedLock lock(imageLock);
+	latestImage = {};
+	displayBackImage = {};
+	pixelBuffer.free();
+	pixelCapacity = 0;
+	pixelWidth = pixelHeight = pixelRowBytes = 0;
 }
 
 void CompositionRenderer::CompositionSurface::GLTargets::release()
@@ -1499,7 +1549,7 @@ void CompositionRenderer::CompositionSurface::renderTestCardGL(const SceneSettin
 
 void CompositionRenderer::CompositionSurface::paint(juce::Graphics& g)
 {
-	Image img = getLatestImage();
+	Image img = isShown.load() ? getLatestImage() : Image{};
 #if JUCE_WINDOWS
 	if (presentation == Presentation::display)
 	{
@@ -1930,11 +1980,9 @@ void CompositionRenderer::presentOnVsync()
 		surface->presentLatestOnVsync();
 }
 
-CompositionRenderer::SharedTextureOutput::SharedTextureOutput(Sequence* sequenceFilter, VideoLayer* layerFilter)
+CompositionRenderer::SharedTextureOutput::SharedTextureOutput(Sequence* sequence, VideoLayer* layer) :
+	sequenceFilter(sequence), layerFilter(layer)
 {
-	surface = CompositionSurface::create(VideoGLContext::getInstance());
-	surface->sequenceFilter = sequenceFilter;
-	surface->layerFilter = layerFilter;
 }
 
 CompositionRenderer::SharedTextureOutput::~SharedTextureOutput()
@@ -1952,11 +2000,24 @@ void CompositionRenderer::SharedTextureOutput::configure(bool enabled, const juc
 {
 	width = juce::jlimit(16, 8192, width);
 	height = juce::jlimit(16, 8192, height);
-	if (surface != nullptr)
+	// setEnabled waits for the sender's current draw callback to finish.
+	if (!enabled && sender != nullptr) sender->setEnabled(false);
+
+	if (enabled)
 	{
+		if (surface == nullptr)
+		{
+			surface = CompositionSurface::create(VideoGLContext::getInstance());
+			surface->sequenceFilter = sequenceFilter;
+			surface->layerFilter = layerFilter;
+		}
 		surface->setSize(width, height);
-		if (enabled) surface->showGL();
-		else surface->hideGL();
+		surface->showGL();
+	}
+	else if (surface != nullptr)
+	{
+		surface->hideGL();
+		surface.reset();
 	}
 
 #if JUCE_WINDOWS || JUCE_MAC
@@ -1972,7 +2033,7 @@ void CompositionRenderer::SharedTextureOutput::configure(bool enabled, const juc
 	{
 		sender->setSharingName(name);
 		sender->setSize(width, height);
-		sender->setEnabled(enabled);
+		if (enabled) sender->setEnabled(true);
 	}
 #else
 	juce::ignoreUnused(name);

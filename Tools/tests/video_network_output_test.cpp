@@ -137,17 +137,22 @@ static void testModules()
 {
     NDIOutModule ndi;
     OMTOutModule omt;
-    ndi.fps->setValue(29.97f); omt.fps->setValue(59.94f);
-    ndi.width->setValue(64); omt.width->setValue(64);
-    ndi.height->setValue(32); omt.height->setValue(32);
+    auto* output = ndi.outputs.items.getFirst();
+    check(output != nullptr, "NDI module provides an output");
+    output->fps->setValue(29.97f); omt.fps->setValue(59.94f);
+    output->width->setValue(64); omt.width->setValue(64);
+    output->height->setValue(32); omt.height->setValue(32);
     for (int i = 0; i < 20; ++i)
     {
         ndi.enabled->setValue(false); omt.enabled->setValue(false);
-        ndi.streamName->setValue("NDI lifecycle " + String(i));
+        output->streamName->setValue("NDI lifecycle " + String(i));
         omt.streamName->setValue("OMT lifecycle " + String(i));
+        Thread::sleep(10);
         ndi.enabled->setValue(true); omt.enabled->setValue(true);
         Thread::sleep(10);
     }
+    ndi.enabled->setValue(false); omt.enabled->setValue(false);
+    Thread::sleep(100);
     ndi.clearItem(); omt.clearItem();
     std::cerr << "Module reconfiguration and worker shutdown passed" << std::endl;
 }

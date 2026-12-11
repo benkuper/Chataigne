@@ -61,9 +61,7 @@ void ChataigneApplication::initialiseInternal(const String& commandLine)
 		LookAndFeel::getDefaultLookAndFeel().setDefaultSansSerifTypefaceName("Microsoft YaHei");
 	#endif
 
-	// Shared video OpenGL context (drives the mpv timeline). It renders into a
-	// 1x1 offscreen host child of the main component, so the main UI keeps using
-	// its regular software painting.
+	// Give video rendering a host for its on-demand offscreen OpenGL context.
 	#if JUCE_WINDOWS || JUCE_MAC || JUCE_LINUX
 	if (mainComponent != nullptr && !headless)
 		VideoGLContext::getInstance()->setup(mainComponent.get());

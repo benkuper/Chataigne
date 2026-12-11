@@ -112,6 +112,7 @@ void VideoPreviewPanel::resized()
 
 void VideoPreviewPanel::visibilityChanged()
 {
+	if (isShowing()) updateCurrentVideoLayer();
 	updateGLVisibility();
 }
 
@@ -119,7 +120,8 @@ void VideoPreviewPanel::updateGLVisibility()
 {
 	if (surface == nullptr) return;
 
-	if (isVisible())
+	auto* layer = dynamic_cast<VideoLayer*>(currentLayer.get());
+	if (isShowing() && layer != nullptr && !layer->clipManager.items.isEmpty())
 		surface->showGL();
 	else
 		surface->hideGL();
@@ -127,14 +129,8 @@ void VideoPreviewPanel::updateGLVisibility()
 
 void VideoPreviewPanel::timerCallback()
 {
-	// Safety net : visibilityChanged() is not called when the panel is already
-	// visible at construction time, and the surface can only attach once the
-	// holder's GL context exists.
-	updateGLVisibility();
-
 	// Detect the active video layer (selection based, falling back to the first
 	// video layer) and retarget the surface filter if it changed.
-	if (!isVisible()) return;
-
-	updateCurrentVideoLayer();
+	if (isShowing()) updateCurrentVideoLayer();
+	updateGLVisibility();
 }

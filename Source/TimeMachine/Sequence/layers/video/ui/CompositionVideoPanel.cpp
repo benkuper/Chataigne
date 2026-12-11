@@ -110,7 +110,7 @@ void CompositionVideoPanel::timerCallback()
 void CompositionVideoPanel::updateGLVisibility()
 {
 	if (surface == nullptr) return;
-	if (isVisible()) surface->showGL();
+	if (isShowing() && surface->outputFilter.load() != 0) surface->showGL();
 	else surface->hideGL();
 }
 
@@ -195,6 +195,7 @@ void CompositionVideoPanel::applySelectedOutputFilter()
 	const int id = outputChooser.getSelectedId();
 	surface->outputFilter = (id > 0 && id <= chooserRouteIds.size())
 		? chooserRouteIds[id - 1] : 0;
+	updateGLVisibility();
 	syncSelectedOutputLook();
 	layoutSurfaceToOutputAspect();
 }

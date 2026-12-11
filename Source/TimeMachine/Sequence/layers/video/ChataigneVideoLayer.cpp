@@ -131,29 +131,24 @@ ChataigneVideoLayer::~ChataigneVideoLayer()
 {
 	clearItem();
 
-	sharedTextureOutput.reset();
-	// The mpv engine must be torn down on the message thread, with its deferred
-	// GL cleanup running on the holder's OpenGL thread once mpv's asynchronous
-	// stop command has completed (see MPVDeferredCleaner). Simply letting the
-	// unique_ptr in VideoLayer die here would call mpv_terminate_destroy() with
-	// no GL context current and could also run on the wrong thread.
-	auto releasePlayer = [this](std::unique_ptr<VideoPlayerEngine>& slot)
-	{
-		if (slot == nullptr) return;
-		slot->removeListener(this);
-		if (auto* mpv = dynamic_cast<MPVPlayer*>(slot.get()))
-		{
-			mpv->stopGLUpdates();
-			std::unique_ptr<MPVPlayer> owned(static_cast<MPVPlayer*>(slot.release()));
-			MPVPlayer::destroyAfterShutdown(std::move(owned));
-			return;
-		}
-		slot.reset();
-	};
-
 	releasePlayer(moviePlayer);
 	releasePlayer(overlapPlayer);
 	releasePlayer(probePlayer);
+}
+
+void ChataigneVideoLayer::releasePlayer(std::unique_ptr<VideoPlayerEngine>& slot)
+{
+	if (slot == nullptr) return;
+	slot->removeListener(this);
+	if (auto* mpv = dynamic_cast<MPVPlayer*>(slot.get()))
+	{
+		// Defer GL cleanup until mpv has acknowledged its async stop command.
+		mpv->stopGLUpdates();
+		slot.release();
+		MPVPlayer::destroyAfterShutdown(std::unique_ptr<MPVPlayer>(mpv));
+		return;
+	}
+	slot.reset();
 }
 
 void ChataigneVideoLayer::clearItem()
@@ -329,6 +324,33 @@ void ChataigneVideoLayer::syncPlaybackState()
 	updateVideoOutput();
 	applyAudioModuleToPlayers();
 	VideoLayer::syncPlaybackState();
+	releasePlayersIfEmpty();
+}
+
+void ChataigneVideoLayer::releasePlayersIfEmpty()
+{
+	if (isClearing || !clipManager.items.isEmpty()) return;
+
+	auto renewPlayer = [this](std::unique_ptr<VideoPlayerEngine>& slot, MPVPlayer::Mode mode)
+	{
+		auto* player = static_cast<MPVPlayer*>(slot.get());
+		if (player == nullptr || player->mpv == nullptr) return false;
+		player->unload();
+		releasePlayer(slot);
+		slot.reset(mode == MPVPlayer::Mode::Probe ? new MPVPlayer(mode) : createVideoPlayer());
+		slot->addListener(this);
+		return true;
+	};
+
+	const bool renewedMovie = renewPlayer(moviePlayer, MPVPlayer::Mode::Playback);
+	const bool renewedOverlap = renewPlayer(overlapPlayer, MPVPlayer::Mode::Playback);
+	if (renewPlayer(probePlayer, MPVPlayer::Mode::Probe))
+	{
+		pendingProbeClip = nullptr;
+		probeNeedsPoster = false;
+		probePosterWaitTicks = 0;
+	}
+	if (renewedMovie || renewedOverlap) updateVideoOutput();
 }
 
 void ChataigneVideoLayer::onContainerParameterChangedInternal(Parameter* p)

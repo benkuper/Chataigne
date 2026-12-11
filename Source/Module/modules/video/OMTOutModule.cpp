@@ -60,13 +60,20 @@ OMTOutModule::~OMTOutModule()
 	// process-wide logging/discovery threads and must only ever run once, after
 	// every sender and receiver is gone.
 
-	// stopThread() waits for run() to return, which destroys the sender.
-	signalThreadShouldExit();
-	stateSignal.notify_all();
-	stopThread(-1);
+	stopSenderThread();
 
 	const std::lock_guard<std::mutex> l(stateLock);
 	surface = nullptr;
+}
+
+void OMTOutModule::stopSenderThread()
+{
+	{
+		const std::lock_guard<std::mutex> guard(stateLock);
+		signalThreadShouldExit();
+	}
+	stateSignal.notify_all();
+	stopThread(-1); // The worker destroys the sender before returning.
 }
 
 bool OMTOutModule::isReady() const noexcept
@@ -169,6 +176,15 @@ void OMTOutModule::run()
 		if (dirty) applyQueuedConfig();
 		if (threadShouldExit()) break;
 
+		const auto needsUpdate = [this] { return configDirty || threadShouldExit(); };
+		if (sender == nullptr)
+		{
+			std::unique_lock<std::mutex> guard(stateLock);
+			stateSignal.wait(guard, needsUpdate);
+			nextDue = std::chrono::steady_clock::now();
+			continue;
+		}
+
 		sendLatestFrame();
 
 		const auto step = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -178,7 +194,7 @@ void OMTOutModule::run()
 		// Drop accumulated lateness without adding a second SDK pacing delay.
 		if (nextDue < now) nextDue = now;
 		std::unique_lock<std::mutex> guard(stateLock);
-		stateSignal.wait_until(guard, nextDue, [this] { return configDirty || threadShouldExit(); });
+		stateSignal.wait_until(guard, nextDue, needsUpdate);
 
 	}
 
@@ -324,10 +340,7 @@ void OMTOutModule::onControllableFeedbackUpdateInternal(ControllableContainer* c
 
 void OMTOutModule::clearItem()
 {
-	// stopThread() waits for run() to return, which destroys the sender.
-	signalThreadShouldExit();
-	stateSignal.notify_all();
-	stopThread(-1);
+	stopSenderThread();
 
 	{
 		const std::lock_guard<std::mutex> l(stateLock);

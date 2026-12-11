@@ -131,6 +131,7 @@ namespace CompositionRenderer
 
 	// Holder GL thread. Render the layers and all output surfaces from one snapshot.
 	void renderFrame();
+	void releaseGLResources();
 	// Message thread. Paint on-screen surfaces whose image changed since the
 	// previous display refresh. NDI/OMT do not use this.
 	void presentOnVsync();
@@ -186,6 +187,7 @@ namespace CompositionRenderer
 		// Holder GL thread only : composites this surface and reads the result
 		// back into latestImage (painted on the message thread).
 		void renderSurfaceGL(const juce::Array<Cue>& cues);
+		void releaseResourcesGL();
 		juce::Image getLatestImage();
 
 		// Latest BGRA pixels in GL order (bottom row first). For NDI, point at
@@ -300,6 +302,8 @@ namespace CompositionRenderer
 
 	private:
 		void drawSharedTexture(juce::Graphics& g, juce::Rectangle<int> bounds) override;
+		Sequence* const sequenceFilter;
+		VideoLayer* const layerFilter;
 		CompositionSurface::Ptr surface;
 		SharedTextureSender* sender = nullptr;
 	};

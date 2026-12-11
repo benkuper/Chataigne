@@ -121,24 +121,26 @@ private:
 			if (!player->isShutdownComplete())
 				continue;
 
-			VideoGLContext* glHolder = VideoGLContext::getInstanceWithoutCreating();
-			if (glHolder == nullptr)
+			const auto cleanup = player->deferredCleanup.load();
+			if (cleanup == MPVPlayer::DeferredCleanup::waitingForGL)
 				continue;
 
-			// Never block the message thread on the GL thread here. A blocking
-			// executeOnGLThread while Composition holds work that needs the
-			// message thread (or while hideGL waits on surfacesLock) freezes the
-			// whole app on video-layer delete. Queue clearGL, destroy next tick.
-			if (player->isGLInit())
+			// Finish any frame that still holds this player before freeing it.
+			// Queue the cleanup once. The holder stays alive until the player dies.
+			if (cleanup == MPVPlayer::DeferredCleanup::waitingForStop
+				&& player->glHolder != nullptr && player->glHolder->getRawContext() != nullptr)
 			{
-				glHolder->callOnGLThread([player](juce::OpenGLContext&)
+				player->deferredCleanup.store(MPVPlayer::DeferredCleanup::waitingForGL);
+				player->glHolder->callOnGLThread([player](juce::OpenGLContext&)
 					{
 						player->clearGL();
+						player->deferredCleanup.store(MPVPlayer::DeferredCleanup::ready);
 					}, false);
 				continue;
 			}
 
-			players.erase(players.begin() + i);
+			if (!player->isGLInit())
+				players.erase(players.begin() + i);
 		}
 	}
 
@@ -229,27 +231,23 @@ void mpv_wakeup(void* ctx) { ((MPVPlayer*)ctx)->onMPVWakeup(); }
 MPVPlayer::MPVPlayer(Mode mode) :
 	playerMode(mode)
 {
-	if (playerMode == Mode::Playback)
+}
+
+void MPVPlayer::startAudioPipe()
+{
+	if (pipeThread == nullptr)
 	{
-		// 1. Setup Unique Pipe Name
-		Uuid uuid;
+		const auto id = Uuid().toString();
 #if JUCE_WINDOWS
-		uniquePipePath = "\\\\.\\pipe\\mpv_audio_" + uuid.toString();
+		uniquePipePath = "\\\\.\\pipe\\mpv_audio_" + id;
 #else
 		uniquePipePath = File::getSpecialLocation(File::tempDirectory)
-			.getChildFile("chataigne_mpv_audio_" + uuid.toString()).getFullPathName();
+			.getChildFile("chataigne_mpv_audio_" + id).getFullPathName();
 #endif
-
-		// 2. Start the pipe drain before MPV can open ao=pcm. Even on the macOS
-		// CoreAudio path the thread must be alive: enabling NDI switches to PCM at
-		// runtime, and opening ao=pcm with no FIFO reader blocks the UI thread.
-		pipeThread.reset(new AudioPipeThread(this, uniquePipePath));
-		pipeThread->startThread();
+		pipeThread = std::make_unique<AudioPipeThread>(this, uniquePipePath);
 	}
 
-	setupMPV();
-
-	MPVTimers::getInstance()->registerMPV(this);
+	if (!pipeThread->isThreadRunning()) pipeThread->startThread();
 }
 
 MPVPlayer::~MPVPlayer()
@@ -275,7 +273,6 @@ void MPVPlayer::clear()
 	{
 		// mpv_render_context_free() must run on the GL thread that created the
 		// render context, otherwise the driver may corrupt the shared context.
-		auto* glHolder = VideoGLContext::getInstanceWithoutCreating();
 		if (glHolder != nullptr && juce::OpenGLContext::getCurrentContext() != &glHolder->context)
 			glHolder->callOnGLThread([this](juce::OpenGLContext&) { clearGL(); }, true);
 		else
@@ -287,6 +284,8 @@ void MPVPlayer::clear()
 		mpv_terminate_destroy(mpv);
 		mpv = nullptr;
 	}
+
+	if (auto* holder = std::exchange(glHolder, nullptr)) holder->releaseRendering();
 }
 
 void MPVPlayer::clearGL()
@@ -311,10 +310,11 @@ void MPVPlayer::stopGLUpdates()
 
 void MPVPlayer::destroyAfterShutdown(std::unique_ptr<MPVPlayer> player)
 {
-	if (player != nullptr)
+	if (player != nullptr && player->mpv != nullptr)
 	{
-		// The cleaner's blocking GL task lets the current frame finish before deletion.
 		CompositionRenderer::removePlayer(player.get());
+		if (auto* timers = MPVTimers::getInstanceWithoutCreating())
+			timers->unregisterMPV(player.get());
 		MPVDeferredCleaner::getInstance().add(std::move(player));
 	}
 }
@@ -453,6 +453,8 @@ void MPVPlayer::setupMPV()
 	if (result != MPV_ERROR_SUCCESS)
 	{
 		NLOGERROR("MPV Player", "could not initialize mpv context : " << result << " (" << mpv_error_string(result) << ")");
+		mpv_terminate_destroy(mpv);
+		mpv = nullptr;
 		return;
 	}
 
@@ -680,7 +682,22 @@ void MPVPlayer::reportPresentedFrame()
 bool MPVPlayer::load(const String& path, double startTime)
 {
 	if (path.isEmpty()) return false;
-	if (mpv == nullptr) return false;
+	if (mpv == nullptr)
+	{
+		setupMPV();
+		if (mpv == nullptr) return false;
+
+		setPlaySpeedInternal(currentSpeed);
+		applyVolumeToMpv();
+		setLoop(shouldLoop);
+		if (playerMode == Mode::Playback)
+		{
+			refreshAudioBackend();
+			glHolder = VideoGLContext::getInstanceWithoutCreating();
+			if (glHolder != nullptr) glHolder->retainRendering();
+		}
+		MPVTimers::getInstance()->registerMPV(this);
+	}
 	pendingSameFileNotify = false;
 	pendingLoadStart = jmax(0.0, startTime);
 
@@ -1073,8 +1090,7 @@ void MPVPlayer::refreshAudioBackend()
 
 	// FIFO reader must exist before ao=pcm — otherwise mpv's open() blocks the
 	// calling (UI) thread when switching from CoreAudio for NDI.
-	if (pipeThread != nullptr && !pipeThread->isThreadRunning())
-		pipeThread->startThread();
+	startAudioPipe();
 
 	if (usingCoreAudio)
 	{
@@ -2125,7 +2141,6 @@ juce_ImplementSingleton(MPVTimers);
 
 MPVTimers::MPVTimers()
 {
-	startTimerHz(60);
 }
 
 MPVTimers::~MPVTimers() {
@@ -2138,12 +2153,14 @@ void MPVTimers::registerMPV(MPVPlayer* vm)
 {
 	const juce::ScopedLock lock(playersLock);
 	players.addIfNotAlreadyThere(vm);
+	if (!isTimerRunning()) startTimerHz(60);
 }
 
 void MPVTimers::unregisterMPV(MPVPlayer* vm)
 {
 	const juce::ScopedLock lock(playersLock);
 	players.removeAllInstancesOf(vm);
+	if (players.isEmpty()) stopTimer();
 }
 
 void MPVTimers::enableDisplaySync()
@@ -2160,12 +2177,8 @@ void MPVTimers::enableDisplaySync()
 
 void MPVTimers::reportPresentedFrames()
 {
-	juce::Array<MPVPlayer*> copy;
-	{
-		const juce::ScopedLock lock(playersLock);
-		copy = players;
-	}
-	for (auto* p : copy)
+	const juce::ScopedLock lock(playersLock);
+	for (auto* p : players)
 		if (p != nullptr)
 			p->reportPresentedFrame();
 }

@@ -80,6 +80,7 @@ private:
 
 	// Worker thread.
 	void run() override;
+	void stopSenderThread();
 	void applyQueuedConfig();
 	void sendLatestFrame();
 

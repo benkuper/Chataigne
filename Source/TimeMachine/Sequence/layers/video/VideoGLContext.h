@@ -66,7 +66,8 @@ private:
 class VideoGLContext :
 	public juce::ComponentListener,
 	public juce::OpenGLRenderer,
-	private juce::Timer
+	private juce::Timer,
+	private juce::AsyncUpdater
 {
 public:
 	juce_DeclareSingleton(VideoGLContext, true);
@@ -80,6 +81,11 @@ public:
 
 	void setup(juce::Component* topLevelComponent);
 	void detach();
+
+	// Shown outputs and initialized playback players keep the holder alive.
+	// Attach and detach on the message thread, outside the callers' locks.
+	void retainRendering();
+	void releaseRendering();
 
 	// Renderers that run inside the holder's own context (message thread only).
 	void registerOpenGlRenderer(juce::OpenGLRenderer* child, int priority = 0);
@@ -118,6 +124,13 @@ public:
 
 private:
 	void timerCallback() override;
+	void handleAsyncUpdate() override;
+	void startRendering();
+	void stopRendering();
+
+	std::atomic<int> renderUsers { 0 };
+	bool rendering = false;
+	bool gpuPreferenceApplied = false;
 
 	struct Client
 	{

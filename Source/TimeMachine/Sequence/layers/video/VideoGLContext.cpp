@@ -72,9 +72,13 @@ namespace
 #if JUCE_MAC
 			if (link != nullptr) return;
 
-			MacDisplayLinkApi api;
-			if (!api.resolve()) return;
-			this->api = api;
+			static const auto resolvedApi = []
+			{
+				MacDisplayLinkApi result;
+				return result.resolve() ? result : MacDisplayLinkApi{};
+			}();
+			if (resolvedApi.create == nullptr) return;
+			api = resolvedApi;
 
 			MacDisplayLinkRef created = nullptr;
 			if (api.create(api.mainDisplay(), &created) != 0 || created == nullptr)
@@ -193,14 +197,14 @@ void VideoGLSurface::hideGL()
 
 	isShowingGL = false;
 
-	if (holder != nullptr)
-		holder->unregisterSharedRenderer(this);
-
 	if (isAttachedToComponent)
 	{
 		context.detach();
 		isAttachedToComponent = false;
 	}
+
+	if (holder != nullptr)
+		holder->unregisterSharedRenderer(this);
 }
 
 void VideoGLSurface::newOpenGLContextCreated()
@@ -251,24 +255,69 @@ VideoGLContext::~VideoGLContext()
 
 void VideoGLContext::setup(juce::Component* topLevelComponent)
 {
-	VideoGPUPreference::applyBestAvailable();
-
 	offScreenRenderComponent.setWantsKeyboardFocus(false);
 	offScreenRenderComponent.setInterceptsMouseClicks(false, false);
-
-	topLevelComponent->addAndMakeVisible(offScreenRenderComponent);
 	topLevelComponent->addComponentListener(this);
-	offScreenRenderComponent.addComponentListener(this);
 	parent = topLevelComponent;
+	if (renderUsers.load() > 0) triggerAsyncUpdate();
+}
 
-	// Applied again once the native context exists. Calling it here is a no-op.
-	context.setSwapInterval(0);
+void VideoGLContext::retainRendering()
+{
+	if (renderUsers.fetch_add(1) == 0) triggerAsyncUpdate();
+}
+
+void VideoGLContext::releaseRendering()
+{
+	const int previous = renderUsers.fetch_sub(1);
+	jassert(previous > 0);
+	if (previous == 1) triggerAsyncUpdate();
+}
+
+void VideoGLContext::handleAsyncUpdate()
+{
+	if (parent != nullptr && renderUsers.load() > 0)
+	{
+		if (!rendering) startRendering();
+		applySharedContexts();
+	}
+	else
+	{
+		stopRendering();
+	}
+}
+
+void VideoGLContext::startRendering()
+{
+	rendering = true;
+	if (!gpuPreferenceApplied)
+	{
+		VideoGPUPreference::applyBestAvailable();
+		gpuPreferenceApplied = true;
+	}
+
+	parent->addAndMakeVisible(offScreenRenderComponent);
+	timeAtRender = 0;
 	context.setRenderer(this);
 	context.setContinuousRepainting(true);
 	context.setComponentPaintingEnabled(false);
-	context.attachTo(offScreenRenderComponent);
 	videoDisplayLink().start();
+	context.attachTo(offScreenRenderComponent);
 	startTimerHz(60);
+}
+
+void VideoGLContext::stopRendering()
+{
+	if (!rendering) return;
+	rendering = false;
+	stopTimer();
+	videoDisplayLink().stop();
+	context.detach();
+	context.setRenderer(nullptr);
+	if (auto* host = offScreenRenderComponent.getParentComponent())
+		host->removeChildComponent(&offScreenRenderComponent);
+	CompositionRenderer::clearActiveCues();
+	CompositionRenderer::drainRetiredSurfaces();
 }
 
 //==============================================================================
@@ -277,16 +326,10 @@ void VideoGLContext::setup(juce::Component* topLevelComponent)
 void VideoGLContext::detach()
 {
 	jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
-	stopTimer();
-	videoDisplayLink().stop();
-	CompositionRenderer::clearActiveCues();
+	cancelPendingUpdate();
+	stopRendering();
 
-	if (parent != nullptr)
-	{
-		parent->removeComponentListener(this);
-		parent->removeChildComponent(&offScreenRenderComponent);
-	}
-	offScreenRenderComponent.removeComponentListener(this);
+	if (parent != nullptr) parent->removeComponentListener(this);
 	parent = nullptr;
 
 	{
@@ -296,10 +339,6 @@ void VideoGLContext::detach()
 			if (juce::Component* comp = clients[i]->c)
 				comp->removeComponentListener(this);
 	}
-
-	context.detach();
-	context.setRenderer(nullptr);
-	CompositionRenderer::drainRetiredSurfaces();
 }
 
 //==============================================================================
@@ -319,6 +358,7 @@ void VideoGLContext::registerOpenGlRenderer(juce::OpenGLRenderer* child, int pri
 		clients.add(new Client(child, c, state, priority));
 		std::sort(clients.begin(), clients.end(), [](const Client* a, const Client* b) { return a->glPriority < b->glPriority; });
 		if (c != nullptr) c->addComponentListener(this);
+		retainRendering();
 	}
 }
 
@@ -344,27 +384,26 @@ void VideoGLContext::unregisterOpenGlRenderer(juce::OpenGLRenderer* child)
 
 	if (client != nullptr)
 	{
-		context.executeOnGLThread([this](juce::OpenGLContext&)
-			{
-				checkComponents(false, false);
-			}, true);
+		if (context.getRawContext() != nullptr)
+			context.executeOnGLThread([this](juce::OpenGLContext&) { checkComponents(false, false); }, true);
 
 		const juce::ScopedLock arrayLock(clients.getLock());
 		client->c = nullptr;
 		clients.removeObject(client);
+		releaseRendering();
 	}
 }
 
 void VideoGLContext::registerSharedRenderer(VideoGLSurface* r)
 {
-	if (r == nullptr) return;
-	sharedRenderers.addIfNotAlreadyThere(r);
+	if (r == nullptr || !sharedRenderers.addIfNotAlreadyThere(r)) return;
+	retainRendering();
 	applySharedContexts();
 }
 
 void VideoGLContext::unregisterSharedRenderer(VideoGLSurface* r)
 {
-	sharedRenderers.removeAllInstancesOf(r);
+	if (sharedRenderers.removeAllInstancesOf(r) > 0) releaseRendering();
 }
 
 void VideoGLContext::applySharedContexts()
@@ -444,12 +483,10 @@ void VideoGLContext::componentVisibilityChanged(juce::Component& component)
 
 void VideoGLContext::componentBeingDeleted(juce::Component& component)
 {
-	// The holder's own UI housing is going away (e.g. main window teardown at
-	// shutdown). Null the parent so the destructor must never touch the freed
-	// component. The OpenGL context itself is a plain member destroyed at exit.
-	if (&component == parent || &component == &offScreenRenderComponent)
+	if (&component == parent)
 	{
 		parent = nullptr;
+		triggerAsyncUpdate();
 		return;
 	}
 
@@ -471,14 +508,13 @@ void VideoGLContext::componentBeingDeleted(juce::Component& component)
 
 	if (client != nullptr)
 	{
-		context.executeOnGLThread([this](juce::OpenGLContext&)
-			{
-				checkComponents(false, false);
-			}, true);
+		if (context.getRawContext() != nullptr)
+			context.executeOnGLThread([this](juce::OpenGLContext&) { checkComponents(false, false); }, true);
 
 		const juce::ScopedLock arrayLock(clients.getLock());
 		client->c = nullptr;
 		clients.removeObject(client);
+		releaseRendering();
 	}
 }
 
@@ -505,10 +541,7 @@ void VideoGLContext::newOpenGLContextCreated()
 
 	// The holder's native context only exists now : hand it to the surfaces that
 	// registered earlier (message thread, because it creates their contexts).
-	juce::MessageManager::getInstance()->callAsync([this]
-		{
-			applySharedContexts();
-		});
+	triggerAsyncUpdate();
 
 #if JUCE_WINDOWS
 	if (glDebugMessageControl != nullptr)
@@ -548,6 +581,7 @@ void VideoGLContext::timerCallback()
 void VideoGLContext::openGLContextClosing()
 {
 	checkComponents(true, false);
+	CompositionRenderer::releaseGLResources();
 }
 
 //==============================================================================

@@ -86,5 +86,9 @@ public:
 	void addVideoLayerListener(ChataigneVideoLayerListener* l) { videoLayerListeners.add(l); }
 	void removeVideoLayerListener(ChataigneVideoLayerListener* l) { videoLayerListeners.remove(l); }
 
+private:
+	void releasePlayer(std::unique_ptr<VideoPlayerEngine>&);
+	void releasePlayersIfEmpty();
+
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChataigneVideoLayer)
 };

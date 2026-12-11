@@ -98,7 +98,10 @@ void NDIOutModule::shutdown()
     }
 
     outputs.removeBaseManagerListener(this);
-    signalThreadShouldExit();
+    {
+        const std::lock_guard<std::mutex> guard(stateLock);
+        signalThreadShouldExit();
+    }
     stateSignal.notify_all();
     stopThread(-1); // Destroys senders before surfaces or the module disappear.
 
@@ -239,7 +242,7 @@ void NDIOutModule::run()
         if (threadShouldExit()) break;
 
         const auto now = Clock::now();
-        auto wake = now + std::chrono::milliseconds(100);
+        auto wake = Clock::time_point::max();
         for (auto& entry : senders)
         {
             auto& s = entry.second;
@@ -267,7 +270,11 @@ void NDIOutModule::run()
             if (s.nextAudioDue < wake) wake = s.nextAudioDue;
         }
         std::unique_lock<std::mutex> lock(stateLock);
-        stateSignal.wait_until(lock, wake, [this] { return configDirty || threadShouldExit(); });
+        const auto needsUpdate = [this] { return configDirty || threadShouldExit(); };
+        if (wake == Clock::time_point::max())
+            stateSignal.wait(lock, needsUpdate);
+        else
+            stateSignal.wait_until(lock, wake, needsUpdate);
     }
     for (auto& entry : senders) destroySender(entry.second);
     senders.clear();

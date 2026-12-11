@@ -26,6 +26,7 @@
 
 class MPVPlayer;
 class VideoLayerClip;
+class VideoGLContext;
 
 class MPVTimers :
 	public Timer
@@ -79,7 +80,6 @@ public:
 	int currentPos = 0;
 
 	void clear();
-	void setupMPV();
 
 	// VideoPlayerEngine interface implementation
 	bool load(const String& filePath, double startTime = 0.0) override;
@@ -246,9 +246,18 @@ public:
 	std::atomic<bool> shutdownRequested{ false };
 	std::atomic<bool> shutdownCommandComplete{ false };
 	std::atomic<bool> shutdownComplete{ false };
+
 	std::atomic<bool> frameUpdatePending{ false };
 	bool glFramePending = false; // holder GL thread only
 	// Set only when video-sync=display-desync was accepted. report_swap stays
 	// off for desync, which is the clock Windows keeps.
 	std::atomic<bool> usesDisplaySync { false };
+
+private:
+	friend class MPVDeferredCleaner;
+	void setupMPV();
+	void startAudioPipe();
+	VideoGLContext* glHolder = nullptr;
+	enum class DeferredCleanup { waitingForStop, waitingForGL, ready };
+	std::atomic<DeferredCleanup> deferredCleanup { DeferredCleanup::waitingForStop };
 };
