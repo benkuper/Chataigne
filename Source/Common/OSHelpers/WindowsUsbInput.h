@@ -42,6 +42,15 @@ namespace windowsUsbInput
 		return {};
 	}
 
+	inline bool isPresenterReceiver(const String& instance)
+	{
+		// Logitech R500/R500s and Spotlight presentation receivers. Their mouse
+		// interface does not prevent us from reading the boot keyboard interface.
+		const auto hardwareId = instance.upToLastOccurrenceOf("\\", false, false);
+		return hardwareId.equalsIgnoreCase("USB\\VID_046D&PID_C540")
+			|| hardwareId.equalsIgnoreCase("USB\\VID_046D&PID_C53E");
+	}
+
 	inline HANDLE elevate(const File& program, const String& arguments)
 	{
 		SHELLEXECUTEINFOW request{};
@@ -143,6 +152,45 @@ namespace windowsUsbInput
 		unsigned address = 0, packetSize = 0, reportLength = 0;
 	};
 
+	inline Endpoint findBootInputEndpoint(const Bytes& config, bool keyboard, const String& instance)
+	{
+		Endpoint selected, current;
+		unsigned inputInterfaces = 0, matchingInterfaces = 0;
+		for (size_t offset = 0; offset + 2 <= config.size();)
+		{
+			const auto size = config[offset];
+			const auto kind = config[offset + 1];
+			if (size < 2 || offset + size > config.size()) return {};
+			if (kind == 4 && size >= 9)
+			{
+				current = {};
+				if (config[offset + 3] == 0 && config[offset + 5] == 3 && config[offset + 6] == 1)
+				{
+					const auto protocol = config[offset + 7];
+					if (protocol == 1 || protocol == 2) ++inputInterfaces;
+					if (protocol == (keyboard ? 1 : 2))
+					{
+						++matchingInterfaces;
+						current.interfaceNumber = config[offset + 2];
+					}
+				}
+			}
+			else if (current.interfaceNumber != -1 && kind == 0x21 && size >= 9 && config[offset + 6] == 0x22)
+				current.reportLength = get16LE(config, offset + 7);
+			else if (current.interfaceNumber != -1 && kind == 5 && size >= 7 && (config[offset + 2] & 0x80) && (config[offset + 3] & 3) == 3)
+			{
+				current.address = config[offset + 2] & 0x0f;
+				current.packetSize = get16LE(config, offset + 4) & 0x07ff;
+				selected = current;
+			}
+			offset += size;
+		}
+		const bool allowPresenter = keyboard && isPresenterReceiver(instance);
+		if (matchingInterfaces != 1 || (!allowPresenter && inputInterfaces != 1)
+			|| selected.address == 0 || selected.packetSize == 0 || selected.packetSize > 1024) return {};
+		return selected;
+	}
+
 	class Device
 	{
 	public:
@@ -170,7 +218,7 @@ namespace windowsUsbInput
 			return true;
 		}
 
-		Endpoint findEndpoint(bool keyboard)
+		Endpoint findEndpoint(bool keyboard, const String& instance)
 		{
 			Bytes config(9);
 			if (!control(0x80, 6, 0x0200, 0, config) || config.size() != 9) return {};
@@ -179,34 +227,8 @@ namespace windowsUsbInput
 			config.resize(length);
 			if (!control(0x80, 6, 0x0200, 0, config) || config.size() < 9) return {};
 
-			Endpoint selected, current;
-			unsigned inputInterfaces = 0;
-			for (size_t offset = 0; offset + 2 <= config.size();)
-			{
-				const auto size = config[offset];
-				const auto kind = config[offset + 1];
-				if (size < 2 || offset + size > config.size()) return {};
-				if (kind == 4 && size >= 9)
-				{
-					current = {};
-					if (config[offset + 3] == 0 && config[offset + 5] == 3 && config[offset + 6] == 1)
-					{
-						const auto protocol = config[offset + 7];
-						if (protocol == 1 || protocol == 2) ++inputInterfaces;
-						if (protocol == (keyboard ? 1 : 2)) current.interfaceNumber = config[offset + 2];
-					}
-				}
-				else if (current.interfaceNumber != -1 && kind == 0x21 && size >= 9 && config[offset + 6] == 0x22)
-					current.reportLength = get16LE(config, offset + 7);
-				else if (current.interfaceNumber != -1 && kind == 5 && size >= 7 && (config[offset + 2] & 0x80) && (config[offset + 3] & 3) == 3)
-				{
-					current.address = config[offset + 2] & 0x0f;
-					current.packetSize = get16LE(config, offset + 4) & 0x07ff;
-					selected = current;
-				}
-				offset += size;
-			}
-			if (inputInterfaces != 1 || selected.address == 0 || selected.packetSize == 0 || selected.packetSize > 1024) return {};
+			const auto selected = findBootInputEndpoint(config, keyboard, instance);
+			if (selected.address == 0) return {};
 			Bytes empty;
 			if (!control(0, 9, config[5], 0, empty) || !control(0x21, 0x0b, keyboard ? 0 : 1, selected.interfaceNumber, empty)) return {};
 			return selected;
@@ -572,7 +594,7 @@ try {
 		{
 			Device device(stopping);
 			if (!device.connect(bus, instance)) return "usbipd-win could not take control of this USB device.";
-			const auto endpoint = device.findEndpoint(keyboard);
+			const auto endpoint = device.findEndpoint(keyboard, instance);
 			if (endpoint.address == 0) return "Capture requires a USB boot keyboard or relative USB boot mouse.";
 			BootKeyboard keys;
 			MouseReport mouse;

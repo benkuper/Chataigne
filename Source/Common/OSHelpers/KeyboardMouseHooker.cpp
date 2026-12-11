@@ -392,7 +392,7 @@ KeyboardMouseInput::KeyboardMouseInput(ControllableContainer& parameters, BoolPa
 	: type(type), moduleEnabled(moduleEnabled),
 	inputDevice(new PhysicalInputParameter("Choose the physical " + String(type == Type::keyboard ? "keyboard" : "mouse") + " to use")),
 #if JUCE_WINDOWS
-	captureInput(new BoolParameter("Capture Input", "Send the selected USB device only to Chataigne while this module is enabled. Requires usbipd-win.", false)),
+	captureInput(new BoolParameter("Capture Input", "Send input from the selected USB device only to Chataigne while this module is enabled. Capture takes over the entire USB device. Requires usbipd-win.", false)),
 #else
 	captureInput(new BoolParameter("Capture Input", "Send input from the selected device only to Chataigne while this module is enabled.", false)),
 #endif
@@ -748,9 +748,13 @@ bool KeyboardMouseDevices::captures(const PhysicalInputDevice& device)
 
 bool KeyboardMouseDevices::canCaptureUsb(const PhysicalInputDevice& device) const
 {
-	return device.usbInstance.isNotEmpty() && std::none_of(devices.begin(), devices.end(), [&](const auto& other)
+	if (device.usbInstance.isEmpty()) return false;
+	const bool presenter = windowsUsbInput::isPresenterReceiver(device.usbInstance);
+	if (presenter && !device.keyboard) return false;
+	return std::none_of(devices.begin(), devices.end(), [&](const auto& other)
 	{
-		return other.get() != &device && other->usbInstance.equalsIgnoreCase(device.usbInstance);
+		return other.get() != &device && other->usbInstance.equalsIgnoreCase(device.usbInstance)
+			&& (!presenter || other->keyboard);
 	});
 }
 

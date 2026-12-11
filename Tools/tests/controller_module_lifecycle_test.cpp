@@ -132,6 +132,47 @@ static void testCaptureAvailability()
     check(mouse);
 }
 
+static void testUsbPresenterEndpoint()
+{
+    using namespace windowsUsbInput;
+    const String receiver = "USB\\VID_046D&PID_C540\\receiver";
+    const String spotlight = "usb\\vid_046d&pid_c53e\\receiver";
+    const String unifying = "USB\\VID_046D&PID_C52B\\receiver";
+    // One boot keyboard, one boot mouse, and one non-boot HID interface.
+    const Bytes config{
+        9, 2, 84, 0, 3, 1, 0, 0xa0, 49,
+        9, 4, 0, 0, 1, 3, 1, 1, 0, 9, 0x21, 0x11, 1, 0, 1, 0x22, 59, 0, 7, 5, 0x81, 3, 8, 0, 8,
+        9, 4, 1, 0, 1, 3, 1, 2, 0, 9, 0x21, 0x11, 1, 0, 1, 0x22, 148, 0, 7, 5, 0x82, 3, 8, 0, 2,
+        9, 4, 2, 0, 1, 3, 0, 0, 0, 9, 0x21, 0x11, 1, 0, 1, 0x22, 98, 0, 7, 5, 0x83, 3, 32, 0, 2
+    };
+
+    for (const auto& presenter : { receiver, spotlight })
+    {
+        const auto keyboard = findBootInputEndpoint(config, true, presenter);
+        if (keyboard.interfaceNumber != 0 || keyboard.address != 1 || keyboard.packetSize != 8
+            || findBootInputEndpoint(config, false, presenter).address != 0)
+            throw std::runtime_error("Presenter capture did not select only the boot keyboard endpoint");
+    }
+    if (findBootInputEndpoint(config, true, unifying).address != 0 || findBootInputEndpoint(config, false, unifying).address != 0
+        || isPresenterReceiver("USB\\VID_046D&PID_C540&MI_00\\interface"))
+        throw std::runtime_error("The presenter exception matched a shared receiver or a USB interface instead of its parent");
+
+    auto ambiguous = config;
+    ambiguous[9 + 25 + 7] = 1; // The second boot interface reports a keyboard too.
+    if (findBootInputEndpoint(ambiguous, true, receiver).address != 0)
+        throw std::runtime_error("Presenter capture accepted an ambiguous boot keyboard interface");
+
+    Bytes dedicated(config.begin(), config.begin() + 34);
+    dedicated[2] = 34;
+    dedicated[4] = 1;
+    if (findBootInputEndpoint(dedicated, true, "USB\\VID_1234&PID_5678\\keyboard").address != 1)
+        throw std::runtime_error("Dedicated boot keyboard capture no longer works");
+    std::copy(config.begin() + 34, config.begin() + 59, dedicated.begin() + 9);
+    const auto mouse = findBootInputEndpoint(dedicated, false, "USB\\VID_1234&PID_5678\\mouse");
+    if (mouse.address != 2 || mouse.reportLength != 148)
+        throw std::runtime_error("Dedicated boot mouse capture no longer works");
+}
+
 static void testUsbInputReports()
 {
     using namespace windowsUsbInput;
@@ -170,6 +211,7 @@ int main()
     app.engine.reset(new ChataigneEngine());
     testGamepadPollingWithDeviceCountMismatch();
     testCaptureAvailability();
+    testUsbPresenterEndpoint();
     testUsbInputReports();
     testPhysicalInputSelection();
     for (int iteration = 0; iteration < 40; ++iteration)
