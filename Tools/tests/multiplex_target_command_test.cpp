@@ -121,6 +121,33 @@ static void exerciseDeferredColor(Engine& engine, CommandContext context)
     engine.removeControllable(color);
 }
 
+static void exerciseInputValueTarget(Engine& engine)
+{
+    auto* number = engine.addFloatParameter("Input value target", "", 0);
+    auto* text = engine.addStringParameter("Replacement input value target", "", "");
+    {
+        Multiplex multiplex;
+        auto* list = static_cast<InputValueMultiplexList*>(multiplex.listManager.addItem(new InputValueMultiplexList(), var(), false));
+        auto* first = static_cast<TargetParameter*>(list->list[0]);
+        first->setValueFromTarget(number);
+
+        GenericControllableCommand command(nullptr, MAPPING, commandParams(), &multiplex);
+        command.getLinkedParam(command.target)->setLinkedList(list);
+        WeakReference<Parameter> initialValue = command.value;
+        check(initialValue != nullptr, "linking the input value list creates the command value");
+
+        number->setValue(0.5f);
+        check(initialValue != nullptr && command.value.get() == initialValue.get(),
+            "writing the current multiplex target keeps the command value in place");
+
+        first->setValueFromTarget(text);
+        check(initialValue.wasObjectDeleted() && command.value != nullptr && command.value->type == Controllable::STRING,
+            "changing the multiplex target rebuilds the command value for the new type");
+    }
+    engine.removeControllable(text);
+    engine.removeControllable(number);
+}
+
 static GenericControllableCommand* genericCommand(BaseItem* item)
 {
     auto* consequence = dynamic_cast<Consequence*>(item);
@@ -195,6 +222,7 @@ int main(int argc, char** argv)
     run("live mapping list", [&] { exerciseLiveLink(*app.engine, MAPPING); });
     run("deferred action color", [&] { exerciseDeferredColor(*app.engine, ACTION); });
     run("deferred mapping color", [&] { exerciseDeferredColor(*app.engine, MAPPING); });
+    run("input value list target", [&] { exerciseInputValueTarget(*app.engine); });
     run("demo and same-version reload", [&]
     {
         check(argc == 2, "pass the demo fixture path");

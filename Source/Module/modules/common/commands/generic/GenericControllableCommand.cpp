@@ -701,9 +701,12 @@ void GenericControllableCommand::setInputNamesFromParams(juce::Array<juce::WeakR
 void GenericControllableCommand::listItemUpdated(ParameterLink* pLink, int multiplexIndex)
 {
 	BaseCommand::listItemUpdated(pLink, multiplexIndex);
-	// Index zero defines the command's value type, including targets resolved
-	// after endLoadFile and targets edited in an already linked list.
-	if (pLink->parameter == target && multiplexIndex == 0 && !isCurrentlyLoadingData) updateComponentFromTarget();
+	if (pLink->parameter != target || multiplexIndex != 0 || isCurrentlyLoadingData || isUpdatingContent) return;
+
+	// An Input Value list also reports writes to the current target. Rebuilding
+	// on those writes makes the mapping resend its output from inside the write.
+	if (targetParam.wasObjectDeleted() || dynamic_cast<Parameter*>(getControllableFromTarget()) != targetParam.get())
+		updateComponentFromTarget();
 }
 
 void GenericControllableCommand::loadJSONDataInternal(var data)
