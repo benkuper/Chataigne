@@ -867,6 +867,60 @@
             </GROUP>
             <FILE id="I4Tpyn" name="AudioModule.cpp" compile="0" resource="0" file="Source/Module/modules/audio/AudioModule.cpp"/>
             <FILE id="o6qW7O" name="AudioModule.h" compile="0" resource="0" file="Source/Module/modules/audio/AudioModule.h"/>
+            <GROUP id="{E1F2A3B4-1111-2222-3333-444455556666}" name="speech">
+              <GROUP id="{E1F2A3B4-1111-2222-3333-444455556667}" name="commands">
+                <FILE id="spCmdC" name="SpeechToTextCommand.cpp" compile="0" resource="0"
+                      file="Source/Module/modules/audio/speech/commands/SpeechToTextCommand.cpp"/>
+                <FILE id="spCmdH" name="SpeechToTextCommand.h" compile="0" resource="0"
+                      file="Source/Module/modules/audio/speech/commands/SpeechToTextCommand.h"/>
+              </GROUP>
+              <FILE id="spBrgH" name="SpeechBridge.h" compile="0" resource="0"
+                    file="Source/Module/modules/audio/speech/SpeechBridge.h"/>
+              <FILE id="spBrgM" name="SpeechBridge_mac.mm" compile="1" resource="0"
+                    file="Source/Module/modules/audio/speech/SpeechBridge_mac.mm"/>
+              <FILE id="spModC" name="SpeechToTextModule.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/audio/speech/SpeechToTextModule.cpp"/>
+              <FILE id="spModH" name="SpeechToTextModule.h" compile="0" resource="0"
+                    file="Source/Module/modules/audio/speech/SpeechToTextModule.h"/>
+            </GROUP>
+          </GROUP>
+          <GROUP id="{F1A2B3C4-1111-2222-3333-444455556668}" name="nlp">
+            <GROUP id="{F1A2B3C4-1111-2222-3333-444455556669}" name="commands">
+              <FILE id="nlCmdC" name="SentimentCommand.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/nlp/commands/SentimentCommand.cpp"/>
+              <FILE id="nlCmdH" name="SentimentCommand.h" compile="0" resource="0"
+                    file="Source/Module/modules/nlp/commands/SentimentCommand.h"/>
+            </GROUP>
+            <FILE id="nlBrgH" name="SentimentBridge.h" compile="0" resource="0"
+                  file="Source/Module/modules/nlp/SentimentBridge.h"/>
+            <FILE id="nlBrgM" name="SentimentBridge_mac.mm" compile="1" resource="0"
+                  file="Source/Module/modules/nlp/SentimentBridge_mac.mm"/>
+            <FILE id="nlModC" name="SentimentModule.cpp" compile="0" resource="0"
+                  file="Source/Module/modules/nlp/SentimentModule.cpp"/>
+            <FILE id="nlModH" name="SentimentModule.h" compile="0" resource="0"
+                  file="Source/Module/modules/nlp/SentimentModule.h"/>
+          </GROUP>
+          <GROUP id="{F1A2B3C4-1111-2222-3333-444455556670}" name="vision">
+            <FILE id="vsBrgH" name="VisionBridge.h" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionBridge.h"/>
+            <FILE id="vsBrgM" name="VisionBridge_mac.mm" compile="1" resource="0"
+                  file="Source/Module/modules/vision/VisionBridge_mac.mm"/>
+            <FILE id="vsBaseC" name="VisionBaseModule.cpp" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionBaseModule.cpp"/>
+            <FILE id="vsBaseH" name="VisionBaseModule.h" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionBaseModule.h"/>
+            <FILE id="vsPoseC" name="VisionPoseModule.cpp" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionPoseModule.cpp"/>
+            <FILE id="vsPoseH" name="VisionPoseModule.h" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionPoseModule.h"/>
+            <FILE id="vsFaceC" name="VisionFaceModule.cpp" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionFaceModule.cpp"/>
+            <FILE id="vsFaceH" name="VisionFaceModule.h" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionFaceModule.h"/>
+            <FILE id="vsHandC" name="VisionHandsModule.cpp" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionHandsModule.cpp"/>
+            <FILE id="vsHandH" name="VisionHandsModule.h" compile="0" resource="0"
+                  file="Source/Module/modules/vision/VisionHandsModule.h"/>
           </GROUP>
           <GROUP id="{01EC461B-4BC5-C8F7-D379-477B101B8032}" name="common">
             <GROUP id="{02AAA11C-8317-81E2-F032-E3F693C64077}" name="osc">
@@ -967,6 +1021,10 @@
                 <FILE id="LceN6H" name="MouseModuleCommands.h" compile="0" resource="0"
                       file="Source/Module/modules/controller/mouse/commands/MouseModuleCommands.h"/>
               </GROUP>
+              <FILE id="mcBrgH" name="MouseCursorBridge.h" compile="0" resource="0"
+                    file="Source/Module/modules/controller/mouse/MouseCursorBridge.h"/>
+              <FILE id="mcBrgM" name="MouseCursorBridge_mac.mm" compile="1" resource="0"
+                    file="Source/Module/modules/controller/mouse/MouseCursorBridge_mac.mm"/>
               <FILE id="fsxmhm" name="MouseMacFunctions.h" compile="0" resource="0"
                     file="Source/Module/modules/controller/mouse/MouseMacFunctions.h"/>
               <FILE id="YSaYns" name="MouseModule.cpp" compile="0" resource="0" file="Source/Module/modules/controller/mouse/MouseModule.cpp"/>
@@ -1012,6 +1070,46 @@
                     file="Source/Module/modules/controller/streamdeck/StreamDeckModule.cpp"/>
               <FILE id="MRe3Zu" name="StreamDeckModule.h" compile="0" resource="0"
                     file="Source/Module/modules/controller/streamdeck/StreamDeckModule.h"/>
+            </GROUP>
+            <GROUP id="{A4F6B210-1234-4567-89AB-CDEF01234567}" name="uvc">
+              <GROUP id="{B507C321-2345-4678-9ABC-DEF012345678}" name="commands">
+                <FILE id="uvcCmdC" name="UVCCommand.cpp" compile="0" resource="0"
+                      file="Source/Module/modules/controller/uvc/commands/UVCCommand.cpp"/>
+                <FILE id="uvcCmdH" name="UVCCommand.h" compile="0" resource="0"
+                      file="Source/Module/modules/controller/uvc/commands/UVCCommand.h"/>
+              </GROUP>
+              <GROUP id="{C618D432-3456-4789-ABCD-EF0123456789}" name="lib">
+                <GROUP id="{D729E543-4567-489A-BCDE-F0123456789A}" name="UVCControllerCore">
+                  <FILE id="uvcCoreM1" name="UVCController.m" compile="1" resource="0"
+                        file="Source/Module/modules/controller/uvc/lib/UVCControllerCore/UVCController.m"/>
+                  <FILE id="uvcCoreM2" name="UVCType.m" compile="1" resource="0"
+                        file="Source/Module/modules/controller/uvc/lib/UVCControllerCore/UVCType.m"/>
+                  <FILE id="uvcCoreM3" name="UVCValue.m" compile="1" resource="0"
+                        file="Source/Module/modules/controller/uvc/lib/UVCControllerCore/UVCValue.m"/>
+                  <FILE id="uvcCoreH1" name="UVCController.h" compile="0" resource="0"
+                        file="Source/Module/modules/controller/uvc/lib/UVCControllerCore/include/UVCController.h"/>
+                  <FILE id="uvcCoreH2" name="UVCType.h" compile="0" resource="0"
+                        file="Source/Module/modules/controller/uvc/lib/UVCControllerCore/include/UVCType.h"/>
+                  <FILE id="uvcCoreH3" name="UVCValue.h" compile="0" resource="0"
+                        file="Source/Module/modules/controller/uvc/lib/UVCControllerCore/include/UVCValue.h"/>
+                </GROUP>
+              </GROUP>
+              <FILE id="uvcBrgH" name="UVCBridge.h" compile="0" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCBridge.h"/>
+              <FILE id="uvcBrgM" name="UVCBridge_mac.mm" compile="1" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCBridge_mac.mm"/>
+              <FILE id="uvcDevC" name="UVCDevice.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCDevice.cpp"/>
+              <FILE id="uvcDevH" name="UVCDevice.h" compile="0" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCDevice.h"/>
+              <FILE id="uvcMgrC" name="UVCManager.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCManager.cpp"/>
+              <FILE id="uvcMgrH" name="UVCManager.h" compile="0" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCManager.h"/>
+              <FILE id="uvcModC" name="UVCModule.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCModule.cpp"/>
+              <FILE id="uvcModH" name="UVCModule.h" compile="0" resource="0"
+                    file="Source/Module/modules/controller/uvc/UVCModule.h"/>
             </GROUP>
             <GROUP id="{81CA9ED1-A78B-1B6C-6449-0316B6990BA0}" name="gamepad">
               <FILE id="qZW7y5" name="GamepadModule.cpp" compile="0" resource="0"
@@ -1864,7 +1962,7 @@
       </MODULEPATHS>
     </VS2022>
     <XCODE_MAC targetFolder="Builds/MacOSX" smallIcon="nVz6Li" bigIcon="nVz6Li"
-               extraFrameworks="IOBluetooth, ForceFeedback, IOKit" documentExtensions="noisette"
+               extraFrameworks="IOBluetooth, ForceFeedback, IOKit, Speech, Vision, NaturalLanguage" documentExtensions="noisette"
                customPList="&lt;plist&gt;&#10;&lt;dict&gt;&#10;&lt;key&gt;NSBluetoothAlwaysUsageDescription&lt;/key&gt;&#10;&lt;string&gt;Chataigne uses Bluetooth to connect Wii Remotes and Joy-Con controllers.&lt;/string&gt;&#10;&lt;key&gt;NSBluetoothPeripheralUsageDescription&lt;/key&gt;&#10;&lt;string&gt;Chataigne uses Bluetooth to connect controllers.&lt;/string&gt;&#10;&lt;key&gt;NSAppTransportSecurity&lt;/key&gt;&#10;&#9;&lt;dict&gt;&#10;&#9;&#9;&lt;key&gt;NSAllowsArbitraryLoads&lt;/key&gt;&#10;&#9;&#9;&lt;true/&gt;&#10;&#9;&lt;/dict&gt;&#10;&lt;/dict&gt;&#10;&lt;/plist&gt;"
                externalLibraries="Servus&#10;mosquitto&#10;mosquittopp&#10;mpv"
                microphonePermissionNeeded="1" hardenedRuntimeOptions="com.apple.security.cs.allow-jit,com.apple.security.device.audio-input"
@@ -2017,7 +2115,7 @@
     <XCODE_MAC targetFolder="Builds/MacOSX_CI" externalLibraries="Servus&#10;mpv"
                smallIcon="nVz6Li" bigIcon="nVz6Li" hardenedRuntimeOptions="com.apple.security.cs.allow-jit"
                customPList="&lt;plist&gt;&#10;&lt;dict&gt;&#10;&lt;key&gt;NSBluetoothAlwaysUsageDescription&lt;/key&gt;&#10;&lt;string&gt;Chataigne uses Bluetooth to connect Wii Remotes and Joy-Con controllers.&lt;/string&gt;&#10;&lt;key&gt;NSBluetoothPeripheralUsageDescription&lt;/key&gt;&#10;&lt;string&gt;Chataigne uses Bluetooth to connect controllers.&lt;/string&gt;&#10;&lt;key&gt;NSAppTransportSecurity&lt;/key&gt;&#10;&#9;&lt;dict&gt;&#10;&#9;&#9;&lt;key&gt;NSAllowsArbitraryLoads&lt;/key&gt;&#10;&#9;&#9;&lt;true/&gt;&#10;&#9;&lt;/dict&gt;&#10;&lt;/dict&gt;&#10;&lt;/plist&gt;"
-               microphonePermissionNeeded="1" extraFrameworks="IOBluetooth, ForceFeedback, IOKit"
+               microphonePermissionNeeded="1" extraFrameworks="IOBluetooth, ForceFeedback, IOKit, Speech, Vision, NaturalLanguage"
                documentExtensions="noisette" extraDefs="JUCE_SUPPORT_CARBON=0&#10;JUCE_COREGRAPHICS_DRAW_ASYNC=1&#10;USE_ABLETONLINK=1&#10;LINK_PLATFORM_MACOSX=1"
                xcodeValidArchs="arm64,x86_64" frameworkSearchPaths="../../External/sdl/lib/osx&#10;../../External/syphon"
                embeddedFrameworks="../../External/sdl/lib/osx/SDL2.framework&#10;../../External/syphon/Syphon.framework">

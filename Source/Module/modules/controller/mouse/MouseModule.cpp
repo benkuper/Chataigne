@@ -19,6 +19,7 @@
 #define WHEEL MOUSEEVENTF_WHEEL
 #define HWHEEL MOUSEEVENTF_HWHEEL
 #elif JUCE_MAC
+#include "MouseCursorBridge.h"
 #include "MouseMacFunctions.h"
 #include "MouseModule.h"
 #define LEFT_DOWN kCGEventLeftMouseDown
@@ -43,6 +44,9 @@
 
 MouseModule::MouseModule() :
 	Module(getTypeString())
+#if JUCE_MAC
+	, macExtraButtonsCC("Extra Buttons")
+#endif
 {
 	setupIOConfiguration(true, true);
 
@@ -60,6 +64,14 @@ MouseModule::MouseModule() :
 	wheelXData = valuesCC.addTrigger("Wheel Data - Horizontal", "Has data been received from the horizontal mouse wheel?");
 	extraButton1 = valuesCC.addBoolParameter("Extra button 1", "Is extra button 1 down ?", false);
 	extraButton2 = valuesCC.addBoolParameter("Extra button 2", "Is extra button 2 down ?", false);
+#if JUCE_MAC
+	cursorContext = valuesCC.addStringParameter("Cursor Context", "Current macOS system cursor shape (arrow, ibeam, pointingHand, etc.)", "unknown");
+	rawCursorContext = valuesCC.addStringParameter("Raw Cursor Context", "Raw cursor metadata (size, hotSpot, bytes, hash, and optional image name) for identifying custom cursors", "unknown");
+	macExtraButtonsCC.editorIsCollapsed = true;
+	valuesCC.addChildControllableContainer(&macExtraButtonsCC, true);
+	for (int i = 4; i <= 32; ++i)
+		macExtraButtons.add(macExtraButtonsCC.addBoolParameter("Button " + String(i), "Is mouse button " + String(i) + " down ?", false));
+#endif
 	physicalInput = std::make_unique<KeyboardMouseInput>(moduleParams, *enabled, KeyboardMouseInput::Type::mouse,
 		[this](const KeyboardMouseInput::Event& event) { receivePhysicalInput(event); },
 		[this] { resetInput(); });
@@ -68,6 +80,20 @@ MouseModule::MouseModule() :
 	MouseHooker::getInstance()->addListener(this);
 #else
 	Desktop::getInstance().addGlobalMouseListener(this);
+#if JUCE_MAC
+	macButtonTap = std::make_unique<mousemac::MacMouseButtonTap>();
+	WeakReference<MouseModule> weakThis(this);
+	macButtonTapActive = macButtonTap->start([weakThis](int buttonNumber, bool pressed)
+	{
+		MessageManager::callAsync([weakThis, buttonNumber, pressed]()
+		{
+			if (weakThis != nullptr)
+				weakThis->macMouseButtonChanged(buttonNumber, pressed);
+		});
+	});
+	if (!macButtonTapActive)
+		NLOGWARNING(niceName, "Could not create macOS CGEventTap for extra mouse buttons (check Input Monitoring / Accessibility permissions).");
+#endif
 #endif
 
 	defManager->add(CommandDefinition::createDef(this, "", "Set Cursor Pos", &MouseModuleCommands::create)->addParam("type", MouseModuleCommands::SET_CURSOR_POSITION));
@@ -91,6 +117,14 @@ void MouseModule::clearItem()
 #if JUCE_WINDOWS
 	if(MouseHooker::getInstanceWithoutCreating() != nullptr) MouseHooker::getInstance()->removeListener(this);
 #else
+#if JUCE_MAC
+	if (macButtonTap != nullptr)
+	{
+		macButtonTap->stop();
+		macButtonTap.reset();
+	}
+	macButtonTapActive = false;
+#endif
 	Desktop::getInstance().removeGlobalMouseListener(this);
 #endif
 
@@ -142,6 +176,13 @@ void MouseModule::setButtonDown(int buttonID)
 {
 	if (!enabled->boolValue()) return;
 	outActivityTrigger->trigger();
+#if JUCE_MAC
+	if (buttonID >= 3 && buttonID < 32)
+	{
+		sendButtonEvent(kCGEventOtherMouseDown, buttonID);
+		return;
+	}
+#endif
 	sendButtonEvent(buttonID == 0 ? LEFT_DOWN : (buttonID == 1 ? MIDDLE_DOWN : RIGHT_DOWN));
 }
 
@@ -149,6 +190,13 @@ void MouseModule::setButtonUp(int buttonID)
 {
 	if (!enabled->boolValue()) return;
 	outActivityTrigger->trigger();
+#if JUCE_MAC
+	if (buttonID >= 3 && buttonID < 32)
+	{
+		sendButtonEvent(kCGEventOtherMouseUp, buttonID);
+		return;
+	}
+#endif
 	sendButtonEvent(buttonID == 0 ? LEFT_UP : (buttonID == 1 ? MIDDLE_UP : RIGHT_UP));
 }
 
@@ -159,7 +207,7 @@ void MouseModule::setButtonClick(int buttonID)
 	setButtonUp(buttonID);
 }
 
-void MouseModule::sendButtonEvent(int buttonEvent)
+void MouseModule::sendButtonEvent(int buttonEvent, int buttonNumber)
 {
 	if (!enabled->boolValue()) return;
 
@@ -171,7 +219,7 @@ void MouseModule::sendButtonEvent(int buttonEvent)
 	::SendInput(1, &Input, sizeof(INPUT));
 #elif JUCE_MAC
 	juce::Point<float> pos = Desktop::getInstance().getMainMouseSource().getScreenPosition();
-	mousemac::sendMouseEvent(buttonEvent, pos.x, pos.y);
+	mousemac::sendMouseEvent(buttonEvent, pos.x, pos.y, buttonNumber);
 #endif
 }
 
@@ -203,6 +251,15 @@ void MouseModule::applyButtonChange(int button, bool pressed)
 	else if (button == 2) middleButtonDown->setValue(pressed);
 	else if (button == 3) extraButton1->setValue(pressed);
 	else if (button == 4) extraButton2->setValue(pressed);
+
+#if JUCE_MAC
+	if (button >= 3 && button < 32)
+	{
+		const int extraIdx = button - 3;
+		if (isPositiveAndBelow(extraIdx, macExtraButtons.size()))
+			macExtraButtons[extraIdx]->setValue(pressed);
+	}
+#endif
 }
 
 void MouseModule::applyWheelChange(float delta, bool horizontal)
@@ -223,11 +280,41 @@ void MouseModule::applyWheelChange(float delta, bool horizontal)
 }
 
 #if !JUCE_WINDOWS
+#if JUCE_MAC
+void MouseModule::macMouseButtonChanged(int buttonNumber, bool pressed)
+{
+	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
+	if (logIncomingData->boolValue())
+		NLOG(niceName, "Mouse button " << (buttonNumber + 1) << " " << (pressed ? "down" : "up"));
+
+	inActivityTrigger->trigger();
+	updateCursorContext();
+	if (buttonNumber == 0) leftButtonDown->setValue(pressed);
+	else if (buttonNumber == 1) rightButtonDown->setValue(pressed);
+	else if (buttonNumber == 2) middleButtonDown->setValue(pressed);
+	else if (buttonNumber == 3) extraButton1->setValue(pressed);
+	else if (buttonNumber == 4) extraButton2->setValue(pressed);
+
+	if (buttonNumber >= 3 && buttonNumber < 32)
+	{
+		const int extraIdx = buttonNumber - 3;
+		if (isPositiveAndBelow(extraIdx, macExtraButtons.size()))
+			macExtraButtons[extraIdx]->setValue(pressed);
+	}
+}
+#endif
+
 void MouseModule::mouseDown(const MouseEvent& e)
 {
 	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
+#if JUCE_MAC
+	if (macButtonTapActive) return;
+#endif
 
 	inActivityTrigger->trigger();
+#if JUCE_MAC
+	updateCursorContext();
+#endif
 	leftButtonDown->setValue(e.mods.isLeftButtonDown());
 	middleButtonDown->setValue(e.mods.isMiddleButtonDown());
 	rightButtonDown->setValue(e.mods.isRightButtonDown());
@@ -237,8 +324,14 @@ void MouseModule::mouseDown(const MouseEvent& e)
 void MouseModule::mouseUp(const MouseEvent& e)
 {
 	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
+#if JUCE_MAC
+	if (macButtonTapActive) return;
+#endif
 
 	inActivityTrigger->trigger();
+#if JUCE_MAC
+	updateCursorContext();
+#endif
 	leftButtonDown->setValue(false);
 	middleButtonDown->setValue(false);
 	rightButtonDown->setValue(false);
@@ -249,6 +342,9 @@ void MouseModule::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& d
 	if (!enabled->boolValue() || (physicalInput && physicalInput->isSpecific())) return;
 
 	inActivityTrigger->trigger();
+#if JUCE_MAC
+	updateCursorContext();
+#endif
 	int reversed = d.isReversed ? -1 : 1;
 	String revStr = d.isReversed ? "True" : "False";
 	if (d.deltaY != 0) {
@@ -302,6 +398,10 @@ void MouseModule::resetInput()
 	middleButtonDown->setValue(false);
 	extraButton1->setValue(false);
 	extraButton2->setValue(false);
+#if JUCE_MAC
+	for (auto* b : macExtraButtons)
+		b->setValue(false);
+#endif
 }
 
 void MouseModule::onContainerParameterChangedInternal(Parameter* p)
@@ -341,7 +441,24 @@ void MouseModule::updateMouseInfos()
 
 		}
 	}
+
+#if JUCE_MAC
+	updateCursorContext();
+#endif
 }
+
+#if JUCE_MAC
+void MouseModule::updateCursorContext()
+{
+	const mousemac::CursorContextInfo info = mousemac::detectCursorContext();
+	const String name(info.name);
+	const String raw(info.raw);
+	if (cursorContext->stringValue() != name)
+		cursorContext->setValue(name);
+	if (rawCursorContext->stringValue() != raw)
+		rawCursorContext->setValue(raw);
+}
+#endif
 
 void MouseModule::timerCallback()
 {
