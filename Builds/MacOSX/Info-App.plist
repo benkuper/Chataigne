@@ -3,6 +3,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist>
   <dict>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Chataigne uses Apple Speech Recognition for local speech-to-text transcription.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Chataigne uses the camera for local Apple Vision Pose, Face, and Hands tracking.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Chataigne uses Bluetooth to connect Wii Remotes and Joy-Con controllers.</string>
     <key>NSBluetoothPeripheralUsageDescription</key>
@@ -14,10 +18,6 @@
     </dict>
     <key>NSMicrophoneUsageDescription</key>
     <string>This app requires audio input. If you do not have an audio interface connected it will use the built-in microphone.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Chataigne uses Apple Speech Recognition for local speech-to-text transcription.</string>
-    <key>NSCameraUsageDescription</key>
-    <string>Chataigne uses the camera for local Apple Vision Pose, Face, and Hands tracking.</string>
     <key>CFBundleExecutable</key>
     <string>${EXECUTABLE_NAME}</string>
     <key>CFBundleIconFile</key>
@@ -33,9 +33,9 @@
     <key>CFBundleSignature</key>
     <string>????</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.10.6b6</string>
+    <string>1.10.6b7</string>
     <key>CFBundleVersion</key>
-    <string>1.10.6b6</string>
+    <string>1.10.6b7</string>
     <key>NSHumanReadableCopyright</key>
     <string>Ben Kuper</string>
     <key>NSHighResolutionCapable</key>

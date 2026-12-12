@@ -266,8 +266,23 @@
     <Filter Include="Chataigne\Source\Module\modules\audio\ui">
       <UniqueIdentifier>{880B32EF-9E67-76E0-2C77-3982FDBE2537}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\audio\speech\commands">
+      <UniqueIdentifier>{A3A45A66-4940-3C9B-4E4E-F2219EDB1143}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\audio\speech">
+      <UniqueIdentifier>{2175E424-35D9-386F-BC6B-1137C7C6A5CB}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Chataigne\Source\Module\modules\audio">
       <UniqueIdentifier>{2B354B83-B099-8834-CDE4-DFF9707AC0F2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\nlp\commands">
+      <UniqueIdentifier>{337BE8F4-F735-573C-7C05-B310FDE82707}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\nlp">
+      <UniqueIdentifier>{B4EACA1A-B42F-6FD2-5A56-54BEF0E1499F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\vision">
+      <UniqueIdentifier>{F2822A4E-CA1E-98A9-6140-7CBF1093A200}</UniqueIdentifier>
     </Filter>
     <Filter Include="Chataigne\Source\Module\modules\common\osc">
       <UniqueIdentifier>{4F7C366E-7DEB-1BA0-46D3-3F3FAB368A29}</UniqueIdentifier>
@@ -319,6 +334,18 @@
     </Filter>
     <Filter Include="Chataigne\Source\Module\modules\controller\streamdeck">
       <UniqueIdentifier>{8B21480E-FB52-AD3C-6BC5-EACF9DDD9542}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\controller\uvc\commands">
+      <UniqueIdentifier>{34B4C5F5-6D77-0F0A-C9FD-DB08057CDE8E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\controller\uvc\lib\UVCControllerCore">
+      <UniqueIdentifier>{B80E5E33-59D7-8316-7C99-45C15E11585F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\controller\uvc\lib">
+      <UniqueIdentifier>{94DEE04A-DED4-D0AA-8873-D5D64A3A6201}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Chataigne\Source\Module\modules\controller\uvc">
+      <UniqueIdentifier>{D9ABB1C6-D1F1-86F8-BCB8-99ED2A211115}</UniqueIdentifier>
     </Filter>
     <Filter Include="Chataigne\Source\Module\modules\controller\gamepad">
       <UniqueIdentifier>{BA37F7B1-5569-18A7-B747-EA1F7C820F64}</UniqueIdentifier>
@@ -1777,6 +1804,39 @@
     <ClCompile Include="..\..\Source\Module\modules\audio\AudioModule.cpp">
       <Filter>Chataigne\Source\Module\modules\audio</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\audio\speech\commands\SpeechToTextCommand.cpp">
+      <Filter>Chataigne\Source\Module\modules\audio\speech\commands</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\audio\speech\SpeechBridge_mac.mm">
+      <Filter>Chataigne\Source\Module\modules\audio\speech</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\audio\speech\SpeechToTextModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\audio\speech</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\nlp\commands\SentimentCommand.cpp">
+      <Filter>Chataigne\Source\Module\modules\nlp\commands</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\nlp\SentimentBridge_mac.mm">
+      <Filter>Chataigne\Source\Module\modules\nlp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\nlp\SentimentModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\nlp</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\vision\VisionBridge_mac.mm">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\vision\VisionBaseModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\vision\VisionPoseModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\vision\VisionFaceModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\vision\VisionHandsModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\common\commands\generic\GenericControllableCommand.cpp">
       <Filter>Chataigne\Source\Module\modules\common\commands\generic</Filter>
     </ClCompile>
@@ -1831,6 +1891,9 @@
     <ClCompile Include="..\..\Source\Module\modules\controller\mouse\commands\MouseModuleCommands.cpp">
       <Filter>Chataigne\Source\Module\modules\controller\mouse\commands</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\mouse\MouseCursorBridge_mac.mm">
+      <Filter>Chataigne\Source\Module\modules\controller\mouse</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\controller\mouse\MouseModule.cpp">
       <Filter>Chataigne\Source\Module\modules\controller\mouse</Filter>
     </ClCompile>
@@ -1863,6 +1926,30 @@
     </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckModule.cpp">
       <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\commands\UVCCommand.cpp">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\commands</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\lib\UVCControllerCore\UVCController.m">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\lib\UVCControllerCore</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\lib\UVCControllerCore\UVCType.m">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\lib\UVCControllerCore</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\lib\UVCControllerCore\UVCValue.m">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\lib\UVCControllerCore</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\UVCBridge_mac.mm">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\UVCDevice.cpp">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\UVCManager.cpp">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\uvc\UVCModule.cpp">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\controller\gamepad\GamepadModule.cpp">
       <Filter>Chataigne\Source\Module\modules\controller\gamepad</Filter>
@@ -5004,6 +5091,39 @@
     <ClInclude Include="..\..\Source\Module\modules\audio\AudioModule.h">
       <Filter>Chataigne\Source\Module\modules\audio</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\audio\speech\commands\SpeechToTextCommand.h">
+      <Filter>Chataigne\Source\Module\modules\audio\speech\commands</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\audio\speech\SpeechBridge.h">
+      <Filter>Chataigne\Source\Module\modules\audio\speech</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\audio\speech\SpeechToTextModule.h">
+      <Filter>Chataigne\Source\Module\modules\audio\speech</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\nlp\commands\SentimentCommand.h">
+      <Filter>Chataigne\Source\Module\modules\nlp\commands</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\nlp\SentimentBridge.h">
+      <Filter>Chataigne\Source\Module\modules\nlp</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\nlp\SentimentModule.h">
+      <Filter>Chataigne\Source\Module\modules\nlp</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\vision\VisionBridge.h">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\vision\VisionBaseModule.h">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\vision\VisionPoseModule.h">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\vision\VisionFaceModule.h">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\vision\VisionHandsModule.h">
+      <Filter>Chataigne\Source\Module\modules\vision</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\common\osc\IOSCSenderModule.h">
       <Filter>Chataigne\Source\Module\modules\common\osc</Filter>
     </ClInclude>
@@ -5061,6 +5181,9 @@
     <ClInclude Include="..\..\Source\Module\modules\controller\mouse\commands\MouseModuleCommands.h">
       <Filter>Chataigne\Source\Module\modules\controller\mouse\commands</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\mouse\MouseCursorBridge.h">
+      <Filter>Chataigne\Source\Module\modules\controller\mouse</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\controller\mouse\MouseMacFunctions.h">
       <Filter>Chataigne\Source\Module\modules\controller\mouse</Filter>
     </ClInclude>
@@ -5096,6 +5219,30 @@
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckModule.h">
       <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\commands\UVCCommand.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\commands</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\lib\UVCControllerCore\include\UVCController.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\lib\UVCControllerCore</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\lib\UVCControllerCore\include\UVCType.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\lib\UVCControllerCore</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\lib\UVCControllerCore\include\UVCValue.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc\lib\UVCControllerCore</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\UVCBridge.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\UVCDevice.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\UVCManager.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\uvc\UVCModule.h">
+      <Filter>Chataigne\Source\Module\modules\controller\uvc</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\controller\gamepad\GamepadModule.h">
       <Filter>Chataigne\Source\Module\modules\controller\gamepad</Filter>
