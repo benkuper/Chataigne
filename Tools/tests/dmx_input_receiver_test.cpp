@@ -1,4 +1,5 @@
 #include "MainIncludes.h"
+#include "Module/ModuleIncludes.h"
 #include <iostream>
 #include <mutex>
 #include <stdexcept>
@@ -14,6 +15,33 @@ public:
 static void check(bool condition, const char* message)
 {
     if (!condition) throw std::runtime_error(message);
+}
+
+static void testScriptReceivers()
+{
+    JavascriptEngine javascript;
+    {
+        DMXModule module;
+        module.stopThread(1000);
+        auto* defaultUniverse = module.getUniverse(false, 0, 0, 0);
+        auto* otherUniverse = module.getUniverse(false, 0, 0, 2);
+        javascript.registerNativeObject("dmx", module.getScriptObject().getDynamicObject());
+
+        check(javascript.execute("dmx.send(1, [12, 34]); dmx.sendUniverse(0, 0, 2, 1, 56);").wasOk(),
+            "DMX script calls work with a live module receiver");
+        check(defaultUniverse->values[0] == 12 && defaultUniverse->values[1] == 34 && otherUniverse->values[0] == 56,
+            "DMX script calls update the requested channels and universes");
+
+        check(javascript.execute("var send = dmx.send; send(1, 78);").wasOk(),
+            "A detached DMX send method does not crash");
+        check(javascript.execute("var sendUniverse = dmx.sendUniverse; sendUniverse(0, 0, 2, 1, 78);").wasOk(),
+            "A detached DMX sendUniverse method does not crash");
+        check(defaultUniverse->values[0] == 12 && otherUniverse->values[0] == 56,
+            "Detached DMX methods leave the channel values intact");
+    }
+
+    check(javascript.execute("dmx.send(1, 78); dmx.sendUniverse(0, 0, 2, 1, 78);").wasOk(),
+        "DMX script calls tolerate a retained object after module deletion");
 }
 
 struct InputRecorder : DMXDevice::DMXDeviceListener
@@ -191,7 +219,7 @@ int main()
     DMXReceiverTestApplication app;
     app.engine.reset(new ChataigneEngine());
     int result = 0;
-    try { testSACN(); testArtNet(); }
+    try { testScriptReceivers(); testSACN(); testArtNet(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; result = 1; }
     app.engine.reset();
     return result;

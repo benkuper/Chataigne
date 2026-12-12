@@ -261,7 +261,7 @@ void DMXModule::sendFromPassTrough(int net, int subnet, int universe, /*int prio
 var DMXModule::sendDMXFromScript(const var::NativeFunctionArgs& args)
 {
 	DMXModule* m = getObjectFromJS<DMXModule>(args);
-	if (!m->enabled->boolValue()) return var();
+	if (m == nullptr || !m->enabled->boolValue()) return var();
 
 	if (args.numArguments < 2) return var();
 
@@ -289,7 +289,7 @@ var DMXModule::sendDMXFromScript(const var::NativeFunctionArgs& args)
 var DMXModule::sendDMXUniverseFromScript(const var::NativeFunctionArgs& args)
 {
 	DMXModule* m = getObjectFromJS<DMXModule>(args);
-	if (!m->enabled->boolValue()) return var();
+	if (m == nullptr || !m->enabled->boolValue()) return var();
 
 	if (args.numArguments < 5) return var();
 
