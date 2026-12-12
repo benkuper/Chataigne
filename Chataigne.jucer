@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<JUCERPROJECT id="QZW0Vv" name="Chataigne" projectType="guiapp" version="1.10.6b7"
+<JUCERPROJECT id="QZW0Vv" name="Chataigne" projectType="guiapp" version="1.10.6b8"
               bundleIdentifier="benkuper.Chataigne" companyName="Ben Kuper"
               companyWebsite="http://benjamin.kuperberg.fr/chataigne" companyEmail="benjamin@kuperberg.fr"
               defines="VST_LOGGING=0" splashScreenColour="Dark" cppLanguageStandard="17"
@@ -1960,14 +1960,18 @@
       <CONFIGURATIONS>
         <CONFIGURATION name="Debug" isDebug="1" optimisation="1" targetName="Chataigne"
                        cppLanguageStandard="17" cppLibType="libc++" enablePluginBinaryCopyStep="1"
-                       libraryPath="../../External/servus/lib/osx/debug&#10;../../External/joycon/lib/osx&#10;../../External/mosquitto/lib/osx"/>
+                       libraryPath="../../External/servus/lib/osx/debug&#10;../../External/joycon/lib/osx&#10;../../External/mosquitto/lib/osx"
+                       headerPath="../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include"/>
         <CONFIGURATION name="Release" optimisation="3" targetName="Chataigne" enablePluginBinaryCopyStep="1"
-                       libraryPath="../../External/servus/lib/osx/release&#10;../../External/joycon/lib/osx&#10;../../External/mosquitto/lib/osx"/>
+                       libraryPath="../../External/servus/lib/osx/release&#10;../../External/joycon/lib/osx&#10;../../External/mosquitto/lib/osx"
+                       headerPath="../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include"/>
         <CONFIGURATION name="DebugSilicon" isDebug="1" optimisation="1" targetName="Chataigne"
                        cppLanguageStandard="17" cppLibType="libc++" enablePluginBinaryCopyStep="1"
-                       libraryPath="../../External/servus/lib/silicon/debug&#10;../../External/joycon/lib/silicon&#10;../../External/mosquitto/lib/osx&#10;../../External/mpv/lib/osx"/>
+                       libraryPath="../../External/servus/lib/silicon/debug&#10;../../External/joycon/lib/silicon&#10;../../External/mosquitto/lib/osx&#10;../../External/mpv/lib/osx"
+                       headerPath="../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include"/>
         <CONFIGURATION name="ReleaseSilicon" optimisation="3" targetName="Chataigne"
-                       enablePluginBinaryCopyStep="1" libraryPath="../../External/servus/lib/silicon/release&#10;../../External/joycon/lib/silicon&#10;../../External/mosquitto/lib/osx&#10;../../External/mpv/lib/osx"/>
+                       enablePluginBinaryCopyStep="1" libraryPath="../../External/servus/lib/silicon/release&#10;../../External/joycon/lib/silicon&#10;../../External/mosquitto/lib/osx&#10;../../External/mpv/lib/osx"
+                       headerPath="../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include"/>
       </CONFIGURATIONS>
       <MODULEPATHS>
         <MODULEPATH id="juce_osc"/>
@@ -2110,10 +2114,11 @@
                ObjectiveCArc="-fobjc-arc" ObjectiveCManual="-fno-objc-arc">
       <CONFIGURATIONS>
         <CONFIGURATION isDebug="0" name="Release" libraryPath="../../External/servus/lib/osx/release&#10;../../External/joycon/lib/osx&#10;../../External/mpv/lib/osx"
-                       osxCompatibility="10.10 SDK" macOSDeploymentTarget="10.10" binaryPath="Release"/>
+                       osxCompatibility="10.10 SDK" macOSDeploymentTarget="10.10" binaryPath="Release"
+                       headerPath="../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include"/>
         <CONFIGURATION isDebug="0" name="ReleaseSilicon" libraryPath="../../External/servus/lib/silicon/release&#10;../../External/joycon/lib/silicon&#10;../../External/mosquitto/lib/osx&#10;../../External/mpv/lib/osx"
                        osxCompatibility="10.10 SDK" macOSDeploymentTarget="10.10" binaryPath="Release"
-                       extraLinkerFlags="-lmosquitto&#10;-lmosquittopp"/>
+                       extraLinkerFlags="-lmosquitto&#10;-lmosquittopp" headerPath="../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include"/>
       </CONFIGURATIONS>
       <MODULEPATHS>
         <MODULEPATH id="juce_timeline" path="Modules"/>
