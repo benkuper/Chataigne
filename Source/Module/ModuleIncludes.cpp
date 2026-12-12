@@ -59,6 +59,16 @@
 #include "modules/audio/commands/PlayAudioFileCommand.cpp"
 #include "modules/audio/ui/AudioModuleHardwareEditor.cpp"
 
+#if JUCE_MAC
+#include "modules/audio/speech/SpeechToTextModule.cpp"
+#include "modules/audio/speech/commands/SpeechToTextCommand.cpp"
+#include "modules/nlp/SentimentModule.cpp"
+#include "modules/nlp/commands/SentimentCommand.cpp"
+#include "modules/vision/VisionBaseModule.cpp"
+#include "modules/vision/VisionPoseModule.cpp"
+#include "modules/vision/VisionFaceModule.cpp"
+#include "modules/vision/VisionHandsModule.cpp"
+#endif
 
 #include "modules/common/commands/scriptcallback/ScriptCallbackCommand.cpp"
 #include "modules/common/commands/scriptcommands/ScriptCommand.cpp"
@@ -97,6 +107,13 @@
 #include "modules/controller/loupedeck/LoupedeckShapeManager.cpp"
 #include "modules/controller/loupedeck/LoupedeckModule.cpp"
 #include "modules/controller/loupedeck/commands/LoupedeckCommands.cpp"
+
+#if JUCE_MAC
+#include "modules/controller/uvc/UVCDevice.cpp"
+#include "modules/controller/uvc/UVCManager.cpp"
+#include "modules/controller/uvc/UVCModule.cpp"
+#include "modules/controller/uvc/commands/UVCCommand.cpp"
+#endif
 
 #include "modules/controller/wiimote/WiimoteManager.cpp"
 #include "modules/controller/wiimote/WiimoteModule.cpp"

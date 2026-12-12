@@ -103,6 +103,17 @@
 		F62FACD4F5C6DBB79A747016 /* os_mac.m */ = {isa = PBXBuildFile; fileRef = 1E8699D50A40FE59A2B9A024; };
 		FD19F583BBB5C52996F26DB0 /* wiiboard.c */ = {isa = PBXBuildFile; fileRef = 6AB115D848E1553D7F5C50B6; };
 		FFBC11E7EE94DC34D717AD69 /* WebKit.framework */ = {isa = PBXBuildFile; fileRef = F36349200785EF7B0D1E7329; };
+		A10000110000000000000011 /* MouseCursorBridge_mac.mm */ = {isa = PBXBuildFile; fileRef = B10000110000000000000011; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		A10000010000000000000001 /* UVCBridge_mac.mm */ = {isa = PBXBuildFile; fileRef = B10000010000000000000001; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
+		A10000020000000000000002 /* UVCController.m */ = {isa = PBXBuildFile; fileRef = B10000020000000000000002; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
+		A10000030000000000000003 /* UVCType.m */ = {isa = PBXBuildFile; fileRef = B10000030000000000000003; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
+		A10000040000000000000004 /* UVCValue.m */ = {isa = PBXBuildFile; fileRef = B10000040000000000000004; settings = {COMPILER_FLAGS = "-fno-objc-arc"; }; };
+		A10000050000000000000005 /* SpeechBridge_mac.mm */ = {isa = PBXBuildFile; fileRef = B10000050000000000000005; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		A10000060000000000000006 /* Speech.framework */ = {isa = PBXBuildFile; fileRef = B10000060000000000000006; };
+		A10000070000000000000007 /* VisionBridge_mac.mm */ = {isa = PBXBuildFile; fileRef = B10000070000000000000007; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		A10000080000000000000008 /* SentimentBridge_mac.mm */ = {isa = PBXBuildFile; fileRef = B10000080000000000000008; settings = {COMPILER_FLAGS = "-fobjc-arc"; }; };
+		A10000090000000000000009 /* Vision.framework */ = {isa = PBXBuildFile; fileRef = B10000090000000000000009; settings = {ATTRIBUTES = (Weak, ); }; };
+		A10000100000000000000010 /* NaturalLanguage.framework */ = {isa = PBXBuildFile; fileRef = B10000100000000000000010; settings = {ATTRIBUTES = (Weak, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1005,6 +1016,18 @@
 		FF6C0CA4ED55813CDCC96C47 /* FFTAnalyzerEditor.cpp */ /* FFTAnalyzerEditor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = FFTAnalyzerEditor.cpp; path = ../../Source/Module/modules/audio/analysis/ui/FFTAnalyzerEditor.cpp; sourceTree = SOURCE_ROOT; };
 		FF75DCCDA969DCD9F36F840C /* BaseCommandHandlerManagerEditor.h */ /* BaseCommandHandlerManagerEditor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BaseCommandHandlerManagerEditor.h; path = ../../Source/Common/Command/ui/BaseCommandHandlerManagerEditor.h; sourceTree = SOURCE_ROOT; };
 		FFA037A6637A8E3EBB8670C5 /* OneEuroFilter.h */ /* OneEuroFilter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = OneEuroFilter.h; path = ../../Source/Common/Processor/Mapping/Filter/filters/number/OneEuroFilter.h; sourceTree = SOURCE_ROOT; };
+		B10000110000000000000011 /* MouseCursorBridge_mac.mm */ /* MouseCursorBridge_mac.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = MouseCursorBridge_mac.mm; path = ../../Source/Module/modules/controller/mouse/MouseCursorBridge_mac.mm; sourceTree = SOURCE_ROOT; };
+		B10000120000000000000012 /* MouseCursorBridge.h */ /* MouseCursorBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MouseCursorBridge.h; path = ../../Source/Module/modules/controller/mouse/MouseCursorBridge.h; sourceTree = SOURCE_ROOT; };
+		B10000010000000000000001 /* UVCBridge_mac.mm */ /* UVCBridge_mac.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = UVCBridge_mac.mm; path = ../../Source/Module/modules/controller/uvc/UVCBridge_mac.mm; sourceTree = SOURCE_ROOT; };
+		B10000020000000000000002 /* UVCController.m */ /* UVCController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = UVCController.m; path = ../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/UVCController.m; sourceTree = SOURCE_ROOT; };
+		B10000030000000000000003 /* UVCType.m */ /* UVCType.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = UVCType.m; path = ../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/UVCType.m; sourceTree = SOURCE_ROOT; };
+		B10000040000000000000004 /* UVCValue.m */ /* UVCValue.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = UVCValue.m; path = ../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/UVCValue.m; sourceTree = SOURCE_ROOT; };
+		B10000050000000000000005 /* SpeechBridge_mac.mm */ /* SpeechBridge_mac.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = SpeechBridge_mac.mm; path = ../../Source/Module/modules/audio/speech/SpeechBridge_mac.mm; sourceTree = SOURCE_ROOT; };
+		B10000060000000000000006 /* Speech.framework */ /* Speech.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Speech.framework; path = System/Library/Frameworks/Speech.framework; sourceTree = SDKROOT; };
+		B10000070000000000000007 /* VisionBridge_mac.mm */ /* VisionBridge_mac.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = VisionBridge_mac.mm; path = ../../Source/Module/modules/vision/VisionBridge_mac.mm; sourceTree = SOURCE_ROOT; };
+		B10000080000000000000008 /* SentimentBridge_mac.mm */ /* SentimentBridge_mac.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = SentimentBridge_mac.mm; path = ../../Source/Module/modules/nlp/SentimentBridge_mac.mm; sourceTree = SOURCE_ROOT; };
+		B10000090000000000000009 /* Vision.framework */ /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = SDKROOT; };
+		B10000100000000000000010 /* NaturalLanguage.framework */ /* NaturalLanguage.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NaturalLanguage.framework; path = System/Library/Frameworks/NaturalLanguage.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1030,6 +1053,9 @@
 				C8E81ADA56D6A25E4AD7C918,
 				C949C1C9D8B0825FC3C6E97D,
 				FFBC11E7EE94DC34D717AD69,
+				A10000060000000000000006,
+				A10000090000000000000009,
+				A10000100000000000000010,
 				E3C637EEBA5139218230D444,
 				929BBF2871F7A7823334D2DE,
 				C6EDEE52606D81949D455AF7,
@@ -1774,6 +1800,9 @@
 				7846CCD04F250DEB860CAC7B,
 				9E1DD129C66F6E811ADD96CD,
 				12C8B5AA077D6DBB00FB91A0,
+				C10000030000000000000003,
+				C10000040000000000000004,
+				C10000020000000000000002,
 				F8AE04C7094D4FF5D9786FDE,
 				E1B5C538CC945016B0E9D7FE,
 				20A3A33F2667093FC95A2A55,
@@ -2202,6 +2231,8 @@
 			isa = PBXGroup;
 			children = (
 				03F7DF3A23CAABEB66C4BF3C,
+				B10000120000000000000012,
+				B10000110000000000000011,
 				B8FE3445D4EE03CAC3E113B6,
 				80749B405D075CEECFB28D3B,
 				0C38530C36FD7305A35DE178,
@@ -3618,6 +3649,7 @@
 				FDC3BCE022FBCF6F430EC94B,
 				DD353806E7A22359CB1D52C2,
 				322A551738E8D1C0079D30DA,
+				C10000010000000000000001,
 			);
 			name = controller;
 			sourceTree = "<group>";
@@ -3721,6 +3753,41 @@
 				4BCDE8AC4E4B125F794861AE,
 			);
 			name = ui;
+			sourceTree = "<group>";
+		};
+		C10000010000000000000001 /* uvc */ = {
+			isa = PBXGroup;
+			children = (
+				B10000010000000000000001,
+				B10000020000000000000002,
+				B10000030000000000000003,
+				B10000040000000000000004,
+			);
+			name = uvc;
+			sourceTree = "<group>";
+		};
+		C10000020000000000000002 /* vision */ = {
+			isa = PBXGroup;
+			children = (
+				B10000070000000000000007,
+			);
+			name = vision;
+			sourceTree = "<group>";
+		};
+		C10000030000000000000003 /* speech */ = {
+			isa = PBXGroup;
+			children = (
+				B10000050000000000000005,
+			);
+			name = speech;
+			sourceTree = "<group>";
+		};
+		C10000040000000000000004 /* nlp */ = {
+			isa = PBXGroup;
+			children = (
+				B10000080000000000000008,
+			);
+			name = nlp;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -3829,6 +3896,14 @@
 				4527A782C18722041421BEF5,
 				E850833D3B7F572FADCA4515,
 				F62FACD4F5C6DBB79A747016,
+				A10000110000000000000011,
+				A10000010000000000000001,
+				A10000020000000000000002,
+				A10000030000000000000003,
+				A10000040000000000000004,
+				A10000050000000000000005,
+				A10000070000000000000007,
+				A10000080000000000000008,
 				4ACACCD0579323DDC1DBE7D9,
 				8670FDE2A6F8AE20A18D48AD,
 				733770874198A88DEBACE61E,
@@ -4092,6 +4167,7 @@
 					"$(SRCROOT)/../../External/posistagenet/include",
 					"$(SRCROOT)/../../External/simpleble/include",
 					"$(SRCROOT)/../../External/mpv/include",
+					"$(SRCROOT)/../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include",
 					"$(inherited)",
 				);
 				INFOPLIST_FILE = Info-App.plist;
@@ -4176,6 +4252,7 @@
 					"$(SRCROOT)/../../External/posistagenet/include",
 					"$(SRCROOT)/../../External/simpleble/include",
 					"$(SRCROOT)/../../External/mpv/include",
+					"$(SRCROOT)/../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include",
 					"$(inherited)",
 				);
 				INFOPLIST_FILE = Info-App.plist;
@@ -4311,6 +4388,7 @@
 					"$(SRCROOT)/../../External/posistagenet/include",
 					"$(SRCROOT)/../../External/simpleble/include",
 					"$(SRCROOT)/../../External/mpv/include",
+					"$(SRCROOT)/../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include",
 					"$(inherited)",
 				);
 				INFOPLIST_FILE = Info-App.plist;
@@ -4394,6 +4472,7 @@
 					"$(SRCROOT)/../../External/posistagenet/include",
 					"$(SRCROOT)/../../External/simpleble/include",
 					"$(SRCROOT)/../../External/mpv/include",
+					"$(SRCROOT)/../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include",
 					"$(inherited)",
 				);
 				INFOPLIST_FILE = Info-App.plist;

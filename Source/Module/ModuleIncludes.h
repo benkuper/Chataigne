@@ -48,6 +48,19 @@
 #include "modules/audio/commands/PlayAudioFileCommand.h"
 #include "modules/audio/ui/AudioModuleHardwareEditor.h"
 
+#if JUCE_MAC
+#include "modules/audio/speech/SpeechBridge.h"
+#include "modules/audio/speech/SpeechToTextModule.h"
+#include "modules/audio/speech/commands/SpeechToTextCommand.h"
+#include "modules/nlp/SentimentBridge.h"
+#include "modules/nlp/SentimentModule.h"
+#include "modules/nlp/commands/SentimentCommand.h"
+#include "modules/vision/VisionBridge.h"
+#include "modules/vision/VisionBaseModule.h"
+#include "modules/vision/VisionPoseModule.h"
+#include "modules/vision/VisionFaceModule.h"
+#include "modules/vision/VisionHandsModule.h"
+#endif
 
 #include "modules/common/commands/scriptcallback/ScriptCallbackCommand.h"
 #include "modules/common/commands/scriptcommands/ScriptCommand.h"
@@ -99,6 +112,13 @@
 #include "modules/controller/ajazz/AjazzModule.h"
 #include "modules/controller/ajazz/commands/AjazzCommand.h"
 
+#if JUCE_MAC
+#include "modules/controller/uvc/UVCBridge.h"
+#include "modules/controller/uvc/UVCDevice.h"
+#include "modules/controller/uvc/UVCManager.h"
+#include "modules/controller/uvc/UVCModule.h"
+#include "modules/controller/uvc/commands/UVCCommand.h"
+#endif
 
 #include "modules/controller/wiimote/WiimotePairUtil.h"
 #include "modules/controller/wiimote/WiimoteManager.h"

@@ -35,6 +35,12 @@ ModuleFactory::ModuleFactory() {
 #endif
 
 	defs.add(new ModuleDefinition("Hardware", "Sound Card", &AudioModule::create));
+#if JUCE_MAC
+	defs.add(new ModuleDefinition("Hardware", "Speech to Text", &SpeechToTextModule::create));
+	defs.add(new ModuleDefinition("Hardware", "Vision Pose", &VisionPoseModule::create));
+	defs.add(new ModuleDefinition("Hardware", "Vision Face", &VisionFaceModule::create));
+	defs.add(new ModuleDefinition("Hardware", "Vision Hands", &VisionHandsModule::create));
+#endif
 	defs.add(new ModuleDefinition("Hardware", "Buttplug", &ButtplugModule::create));
 	defs.add(new ModuleDefinition("Video", "Video monitor out", &VideoMonitorOutModule::create));
 	defs.add(new ModuleDefinition("Video", "NDI out", &NDIOutModule::create));
@@ -51,6 +57,9 @@ ModuleFactory::ModuleFactory() {
 	defs.add(new ModuleDefinition("Hardware", "Stream Deck", &StreamDeckModule::create));
 	defs.add(new ModuleDefinition("Hardware", "Ajazz AKP", &AjazzModule::create));
 	defs.add(new ModuleDefinition("Hardware", "Loupedeck", &LoupedeckModule::create));
+#if JUCE_MAC
+	defs.add(new ModuleDefinition("Hardware", "UVC Camera", &UVCModule::create));
+#endif
 	defs.add(new ModuleDefinition("Hardware", "GPIO", &GPIOModule::create));
 	defs.add(new ModuleDefinition("Hardware", "Phidget", &PhidgetModule::create));
 
@@ -71,6 +80,9 @@ ModuleFactory::ModuleFactory() {
 
 	defs.add(new ModuleDefinition("System", "Time", &TimeModule::create));
 	defs.add(new ModuleDefinition("System", "OS", &OSModule::create));
+#if JUCE_MAC
+	defs.add(new ModuleDefinition("System", "Sentiment Analysis", &SentimentModule::create));
+#endif
 
 	defs.add(new ModuleDefinition("Custom", "Empty", &EmptyModule::create));
 
