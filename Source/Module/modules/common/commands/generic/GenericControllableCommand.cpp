@@ -89,7 +89,15 @@ void GenericControllableCommand::updateComponentFromTarget()
 	bool curUpdating = isUpdatingContent;
 	isUpdatingContent = true;
 
-	var val = componentOperator->getValueData();
+	// The saved name has to outlive clearOptions(). That call drops every entry,
+	// and the first entry added afterwards becomes the value. For a color mapped
+	// onto a scalar channel that first entry is red, so a green or blue choice
+	// made before the color names were available would be replaced.
+	const String previousKey = componentOperator->getValueKey();
+	const var savedData = componentOperator->getValueData();
+	if (ghostComponent.isVoid() && previousKey.isNotEmpty() && previousKey != "All")
+		ghostComponent = previousKey;
+
 	componentOperator->clearOptions();
 	componentOperator->addOption("All", -1);
 
@@ -123,10 +131,15 @@ void GenericControllableCommand::updateComponentFromTarget()
 	componentOperator->setEnabled(hasSubComponents || sourceChoices);
 
 
-	// Keep the saved component until its target supplies the matching options.
-	if (!ghostComponent.isVoid() && componentOperator->setValueWithKey(ghostComponent)) ghostComponent = var();
-	else if (!val.isVoid()) componentOperator->setValueWithData(val);
-	else if (sourceChoices) componentOperator->setValueWithData(0);
+	// A pending color name is applied only when the rebuilt list contains it.
+	// Falling back to the current index while that name is waiting would accept
+	// red, which is what the first new entry just became, and drop the name.
+	if (!ghostComponent.isVoid() && componentOperator->setValueWithKey(ghostComponent.toString()))
+		ghostComponent = var();
+	else if (ghostComponent.isVoid() && !savedData.isVoid())
+		componentOperator->setValueWithData(savedData);
+	else if (sourceChoices && ghostComponent.isVoid())
+		componentOperator->setValueWithData(0);
 
 	updateValueFromTargetAndComponent();
 
@@ -324,6 +337,10 @@ void GenericControllableCommand::onContainerParameterChanged(Parameter* p)
 	}
 	else if (p == componentOperator)
 	{
+		// A manual edit replaces a name that was waiting for the color list.
+		// Loading the saved value also notifies here, and that name must stay.
+		if (!isCurrentlyLoadingData)
+			ghostComponent = var();
 		updateValueFromTargetAndComponent();
 	}
 	else if (p == valueOperator)
@@ -711,6 +728,21 @@ void GenericControllableCommand::listItemUpdated(ParameterLink* pLink, int multi
 
 void GenericControllableCommand::loadJSONDataInternal(var data)
 {
+	// The enum refuses a key that is not an option yet. While a project loads,
+	// the color names arrive only after this command, so "Color (Green)" would
+	// already have been replaced by the default before it could be restored.
+	var paramsData = data.getProperty("parameters", var());
+	for (int i = 0; i < paramsData.size(); ++i)
+	{
+		if (paramsData[i].getProperty("controlAddress", "") == "/component")
+		{
+			const String savedComponent = paramsData[i].getProperty("value", var()).toString();
+			if (savedComponent.isNotEmpty() && savedComponent != "All")
+				ghostComponent = savedComponent;
+			break;
+		}
+	}
+
 	BaseCommand::loadJSONDataInternal(data);
 
 	if (target->target == nullptr)
