@@ -40,6 +40,9 @@ public:
 	Array<int> channelResolutions;
 
 	void setFixturesModule(DMXFixturesModule* m);
+	void chooseOutputUniverse(std::function<void(ControllableContainer*)> callback);
+
+	std::unique_ptr<ContainerChooserPopupMenu> universeChooser;
 
 	void rebuildFixtureOptions();
 	void rebuildModeOptions();

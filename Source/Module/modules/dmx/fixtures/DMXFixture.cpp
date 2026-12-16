@@ -27,6 +27,13 @@ DMXFixture::DMXFixture(var params) :
 	universe->targetType = TargetParameter::CONTAINER;
 	universe->maxDefaultSearchLevel = 0;
 	universe->showParentNameInEditor = false;
+	// Without a bound DMX module the root is the whole project, and search
+	// level 0 then lists only the top containers. The output universe never
+	// appears there.
+	universe->customGetTargetContainerFunc = [this](ControllableContainer*, std::function<void(ControllableContainer*)> callback)
+	{
+		chooseOutputUniverse(callback);
+	};
 
 	applyDefaultsOnLoad = addBoolParameter("Apply Defaults On Load", "Send chart default values when the fixture is loaded or rebuilt", true);
 	rawDMXValues = addBoolParameter("Raw DMX Values", "If enabled, channel parameters use raw DMX integers (0-255 / 0-65535). If disabled (default), channels are 0-1 floats so mappings use the full 8/16-bit range.", false);
@@ -38,6 +45,22 @@ DMXFixture::DMXFixture(var params) :
 
 DMXFixture::~DMXFixture()
 {
+}
+
+void DMXFixture::chooseOutputUniverse(std::function<void(ControllableContainer*)> callback)
+{
+	DMXModule* dmx = fixturesModule != nullptr ? fixturesModule->getDMXModule() : nullptr;
+	if (dmx == nullptr)
+	{
+		if (callback != nullptr) callback(nullptr);
+		return;
+	}
+
+	universe->setRootContainer(&dmx->outputUniverseManager, false, false);
+	universeChooser.reset(new ContainerChooserPopupMenu(&dmx->outputUniverseManager, 0, 0,
+		[](ControllableContainer* cc) { return dynamic_cast<DMXUniverseItem*>(cc) != nullptr; },
+		StringArray(), StringArray(), false, universe->targetContainer.get()));
+	universeChooser->showAndGetContainer(callback);
 }
 
 void DMXFixture::setFixturesModule(DMXFixturesModule* m)
