@@ -42,7 +42,6 @@ public:
 		recordUI->setBounds(tools.removeFromLeft(30).withSizeKeepingCentre(16, 16));
 		followUI->setBounds(tools.removeFromLeft(30).reduced(4));
 		snapUI->setBounds(tools.removeFromLeft(30).reduced(4));
-		totalTimeLabel.setBounds(tools.removeFromRight(100));
 	}
 
 private:
