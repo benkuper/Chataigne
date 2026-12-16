@@ -667,6 +667,36 @@ namespace SpeechBridge
             return enumerateInputDevicesInternal();
         }
     }
+
+    void requestMicrophoneAccess(std::function<void(bool granted)> callback)
+    {
+        if (!callback)
+            return;
+
+        @autoreleasepool
+        {
+            const AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+            if (status == AVAuthorizationStatusAuthorized)
+            {
+                callback(true);
+                return;
+            }
+
+            if (status == AVAuthorizationStatusDenied || status == AVAuthorizationStatusRestricted)
+            {
+                callback(false);
+                return;
+            }
+
+            const auto deliver = callback;
+            [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
+                auto done = deliver;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    done(granted == YES);
+                });
+            }];
+        }
+    }
 }
 
 #else
@@ -683,6 +713,7 @@ namespace SpeechBridge
     void setContinuous(Handle, bool) {}
     void reset(Handle) {}
     std::vector<SpeechAudioDevice> getInputDevices() { return { { "Default System Microphone", "Default" } }; }
+    void requestMicrophoneAccess(std::function<void(bool granted)> callback) { if (callback) callback(true); }
 }
 
 #endif

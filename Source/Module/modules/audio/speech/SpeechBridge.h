@@ -42,4 +42,9 @@ namespace SpeechBridge
     void reset(Handle handle);
 
     std::vector<SpeechAudioDevice> getInputDevices();
+
+#if defined(__APPLE__)
+    // Calls back on the main queue. Already-known decisions return immediately.
+    void requestMicrophoneAccess(std::function<void(bool granted)> callback);
+#endif
 }
