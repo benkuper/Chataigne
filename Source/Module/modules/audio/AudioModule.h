@@ -78,6 +78,10 @@ public:
 	bool playerCallbackRegistered;
 	bool ensuringInputChannel = false;
 	juce::String lastEnsuredInputDevice;
+	juce::String heldInputDevice;
+	juce::String heldOutputDevice;
+	juce::BigInteger heldInputChannels;
+	bool haveHeldRouting = false;
 	int inputEnsureAttempts = 0;
 	int inputEnsureTick = 0;
 	std::atomic<int> observedInputChannels { -1 };
@@ -158,6 +162,7 @@ public:
 	void captureOutputForAnalysis(const juce::AudioBuffer<float>& buffer);
 	void ensureActiveInputChannels();
 	void openSelectedInputChannels();
+	void keepInputWhileOutputChanges();
 	bool micPermissionRequestInFlight = false;
 	bool inputOpenedWithPermission = false;
 

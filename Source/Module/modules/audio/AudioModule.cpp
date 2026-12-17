@@ -502,6 +502,8 @@ void AudioModule::audioDeviceIOCallbackWithContext(const float* const* inputChan
 
 	if (analysisSamples > 0)
 	{
+		// The device callback only carries the input channels enabled in the
+		// hardware selector. One enabled channel is used as-is. Several are averaged.
 		FloatVectorOperations::clear(inputAnalysisBlock, analysisSamples * 2);
 		const float scale = 1.0f / (float)buffer.getNumChannels();
 		for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
@@ -675,9 +677,49 @@ void AudioModule::changeListenerCallback(ChangeBroadcaster*)
 			return;
 
 		module->ensuringInputChannel = false;
+		module->keepInputWhileOutputChanges();
 		module->ensureActiveInputChannels();
 		module->updateAudioSetup();
 	});
+}
+
+void AudioModule::keepInputWhileOutputChanges()
+{
+	AudioDeviceManager::AudioDeviceSetup setup;
+	am.getAudioDeviceSetup(setup);
+
+	const bool outputChanged = setup.outputDeviceName != heldOutputDevice;
+	const bool inputDrifted = setup.inputDeviceName != heldInputDevice;
+	const bool inputChannelsCleared = heldInputChannels.countNumberOfSetBits() > 0
+		&& setup.inputChannels.countNumberOfSetBits() == 0;
+
+	if (haveHeldRouting && outputChanged && heldInputDevice.isNotEmpty()
+		&& (inputDrifted || inputChannelsCleared))
+	{
+		auto restored = setup;
+		restored.inputDeviceName = heldInputDevice;
+		restored.inputChannels = heldInputChannels;
+		restored.useDefaultInputChannels = false;
+
+		ensuringInputChannel = true;
+		const String error = am.setAudioDeviceSetup(restored, true);
+		if (error.isNotEmpty())
+		{
+			am.setAudioDeviceSetup(setup, true);
+			NLOGWARNING(niceName, "Could not keep input \"" + heldInputDevice + "\" with this output: " + error);
+		}
+		else
+		{
+			am.getAudioDeviceSetup(setup);
+			NLOG(niceName, "Kept input on " << setup.inputDeviceName << " while the output changed");
+		}
+		ensuringInputChannel = false;
+	}
+
+	heldOutputDevice = setup.outputDeviceName;
+	heldInputDevice = setup.inputDeviceName;
+	heldInputChannels = setup.inputChannels;
+	haveHeldRouting = true;
 }
 
 void AudioModule::ensureActiveInputChannels()
@@ -737,25 +779,27 @@ void AudioModule::openSelectedInputChannels()
 		return;
 
 	int activeChannels = 0;
-	int namedChannels = 0;
 	if (auto* device = am.getCurrentAudioDevice())
-	{
 		activeChannels = device->getActiveInputChannels().countNumberOfSetBits();
-		namedChannels = device->getInputChannelNames().size();
-	}
 
-	if (activeChannels > 0 && inputOpenedWithPermission)
+	// Leave a selection the user already made alone. Analysis follows those
+	// channels: one stays that channel, several become a mix of just those.
+	if (activeChannels > 0)
+	{
+		inputOpenedWithPermission = true;
 		return;
+	}
 
 	if (inputEnsureAttempts >= 3)
 		return;
 
 	// Choosing an input keeps the startup default of zero channels, so the
 	// callback runs for playback while the microphone buffer stays empty.
-	const int channelCount = namedChannels > 0 ? namedChannels : 2;
+	// Re-open the channels already chosen in the setup. If none are chosen,
+	// enable only the first input instead of every channel on the device.
 	setup.useDefaultInputChannels = false;
-	setup.inputChannels.clear();
-	setup.inputChannels.setRange(0, jmin(channelCount, 8), true);
+	if (setup.inputChannels.countNumberOfSetBits() == 0)
+		setup.inputChannels.setBit(0, true);
 
 	++inputEnsureAttempts;
 	ensuringInputChannel = true;
