@@ -693,12 +693,16 @@ void AudioModule::keepInputWhileOutputChanges()
 	const bool inputChannelsCleared = heldInputChannels.countNumberOfSetBits() > 0
 		&& setup.inputChannels.countNumberOfSetBits() == 0;
 
-	if (haveHeldRouting && outputChanged && heldInputDevice.isNotEmpty()
-		&& (inputDrifted || inputChannelsCleared))
+	// Also keep a blank input. An output such as BlackHole has the same name as
+	// an input, and the device list would otherwise select that input and ask
+	// macOS for the microphone.
+	if (haveHeldRouting && outputChanged && (inputDrifted || inputChannelsCleared))
 	{
 		auto restored = setup;
 		restored.inputDeviceName = heldInputDevice;
 		restored.inputChannels = heldInputChannels;
+		if (heldInputDevice.isEmpty())
+			restored.inputChannels.clear();
 		restored.useDefaultInputChannels = false;
 
 		ensuringInputChannel = true;
@@ -711,7 +715,8 @@ void AudioModule::keepInputWhileOutputChanges()
 		else
 		{
 			am.getAudioDeviceSetup(setup);
-			NLOG(niceName, "Kept input on " << setup.inputDeviceName << " while the output changed");
+			const String kept = setup.inputDeviceName.isEmpty() ? "none" : setup.inputDeviceName;
+			NLOG(niceName, "Kept input on " << kept << " while the output changed");
 		}
 		ensuringInputChannel = false;
 	}
