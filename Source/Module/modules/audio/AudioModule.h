@@ -76,6 +76,15 @@ public:
 	AudioProcessorPlayer player;
 	AudioProcessorGraph graph;
 	bool playerCallbackRegistered;
+	bool ensuringInputChannel = false;
+	juce::String lastEnsuredInputDevice;
+	juce::String heldInputDevice;
+	juce::String heldOutputDevice;
+	juce::BigInteger heldInputChannels;
+	bool haveHeldRouting = false;
+	int inputEnsureAttempts = 0;
+	int inputEnsureTick = 0;
+	std::atomic<int> observedInputChannels { -1 };
 
 	MixerProcessor* inputMixer;
 	MixerProcessor* outputMixer;
@@ -109,6 +118,8 @@ public:
 
 	enum PitchDetectionMethod { NONE, MPM, YIN };
 	EnumParameter* pitchDetectionMethod;
+	EnumParameter* pitchDetectionSource;
+	bool isPitchOutputSource();
 
 	//Values
 	FloatParameter* detectedVolume;
@@ -148,6 +159,17 @@ public:
 
 	virtual void updateAudioSetup();
 	void updateSelectedMonitorChannels();
+	void captureOutputForAnalysis(const juce::AudioBuffer<float>& buffer);
+	void ensureActiveInputChannels();
+	void openSelectedInputChannels();
+	void keepInputWhileOutputChanges();
+	bool micPermissionRequestInFlight = false;
+	bool inputOpenedWithPermission = false;
+
+	static constexpr int maxOutputAnalysisSamples = 8192;
+	float outputAnalysisBlock[maxOutputAnalysisSamples];
+	float inputAnalysisBlock[maxOutputAnalysisSamples];
+	int outputAnalysisSamples = 0;
 
 	void setupPitchDetector();
 

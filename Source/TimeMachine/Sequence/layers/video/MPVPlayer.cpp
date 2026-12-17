@@ -1001,7 +1001,7 @@ void MPVPlayer::setTargetAudioModule(AudioModule* module)
 
 	if (targetAudioModule != nullptr)
 	{
-		// Track the target even when CoreAudio bypasses the JUCE graph.
+		// The graph node is attached later, once ao=pcm is open.
 		targetAudioModule->addAudioModuleListener(this);
 		if (targetAudioModule->currentSampleRate > 0)
 			pcmSampleRate.store((int)targetAudioModule->currentSampleRate, std::memory_order_relaxed);
@@ -1022,24 +1022,17 @@ void MPVPlayer::refreshAudioBackend()
 	if (mpv == nullptr) return;
 
 	const bool needNdiPipe = ndiRouteId.load(std::memory_order_relaxed) != 0;
-	// A disabled Sound Card must behave like "no Sound Card" for local AO —
-	// setPlayerActive(false) only stops the JUCE graph; macOS CoreAudio bypasses it.
+	// Local playback goes through this module's graph, so its output device,
+	// channels and gains apply. mpv CoreAudio would ignore that and play on
+	// the system default device.
 	const bool soundCardLive = targetAudioModule != nullptr
 		&& !targetAudioModule->isBeingDestroyed
 		&& targetAudioModule->enabled->boolValue();
 	const bool fileReadyForPcm = audioBackendReadyForFile || fileInfo.fileLoaded;
-#if JUCE_MAC
-	// macOS local Sound Card → CoreAudio after the file is loaded. NDI still
-	// needs the PCM pipe. Stay on null until then (opening CoreAudio before
-	// loadfile leaves the AO silent).
-	const bool wantCoreAudio = !needNdiPipe && soundCardLive;
-	const bool wantSilent = !needNdiPipe && !soundCardLive;
-#else
-	// Windows has no CoreAudio path. Keep ao=null until FILE_LOADED — opening
-	// ao=pcm too early blocks the core on the named pipe and prevents load.
+	// Keep ao=null until FILE_LOADED. Opening ao=pcm earlier blocks the core
+	// on the named pipe and FILE_LOADED never arrives.
 	const bool wantCoreAudio = false;
 	const bool wantSilent = !fileReadyForPcm || (!needNdiPipe && !soundCardLive);
-#endif
 
 	if (wantCoreAudio)
 	{

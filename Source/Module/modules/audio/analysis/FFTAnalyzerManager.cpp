@@ -21,6 +21,8 @@ FFTAnalyzerManager::FFTAnalyzerManager() :
 
 	minDB = addFloatParameter("Min DB", "", -100, -100, 20);
 	maxDB = addFloatParameter("Max DB", "", 0, -100, 20);
+	source = addEnumParameter("Source", "Sound card signal used for this analysis. Output follows the mix that is playing, including sequence audio.");
+	source->addOption("Input", 0)->addOption("Output", 1);
 
 	selectItemWhenCreated = false;
 
@@ -33,6 +35,11 @@ FFTAnalyzerManager::~FFTAnalyzerManager()
 }
 
 
+
+bool FFTAnalyzerManager::isOutputSource()
+{
+	return source != nullptr && (int)source->getValueData() == 1;
+}
 
 void FFTAnalyzerManager::process(const float* samples, int numSamples)
 {

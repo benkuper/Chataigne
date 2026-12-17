@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <atomic>
+
 class FFTAnalyzerManager :
 	public BaseManager<FFTAnalyzer>
 {
@@ -20,6 +22,12 @@ public:
 
 	FloatParameter* minDB;
 	FloatParameter* maxDB;
+	EnumParameter* source;
+
+	bool isOutputSource();
+
+	void setAnalysisSampleRate(float rate) { analysisSampleRate.store(rate, std::memory_order_relaxed); }
+	float getAnalysisSampleRate() const { return analysisSampleRate.load(std::memory_order_relaxed); }
 
 
 	//FFT
@@ -44,6 +52,7 @@ private:
 	bool nextFFTBlockReady = false;       // [9]
 	float scopeData[scopeSize];          // [10]
 	CriticalSection scopeDataMutex;
+	std::atomic<float> analysisSampleRate { 0.f };
 
 	void pushNextSampleIntoFifo(float sample);
 

@@ -198,7 +198,7 @@ public:
 	void setNdiRouteId(uint64_t id);
 	void tearDownAudioGraph();
 	void setupAudio();
-	// Sound Card only → CoreAudio (reliable on macOS). NDI needs the PCM pipe.
+	// Sound Card and NDI both use the PCM pipe into the Sound Card graph.
 	void refreshAudioBackend();
 	void audioSetupChanged() override;
 	void audioModuleEnabledChanged(AudioModule* module) override;
