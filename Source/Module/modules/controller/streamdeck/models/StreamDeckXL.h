@@ -14,7 +14,7 @@ class StreamDeckXL :
 	public StreamDeck
 {
 public:
-	StreamDeckXL(hid_device* device, String serialNumber);
+	StreamDeckXL(StreamDeckTransport* transport, String serialNumber);
 	~StreamDeckXL();
 
 	void setBrightnessInternal(float brightness) override;

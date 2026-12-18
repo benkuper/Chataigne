@@ -14,7 +14,7 @@ class StreamDeckPedal :
 	public StreamDeck
 {
 public:
-	StreamDeckPedal(hid_device* device, String serialNumber);
+	StreamDeckPedal(StreamDeckTransport* transport, String serialNumber);
 	~StreamDeckPedal();
 
 	virtual void setColor(int row, int column, Colour color, bool highlight, const String& overlayText = "", int textSize = 10) override;

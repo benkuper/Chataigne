@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "hidapi.h"
+#include "StreamDeckTransport.h"
 
 #define STREAMDECK_MAX_ROWS 4
 #define STREAMDECK_MAX_COLUMNS 9
@@ -30,11 +30,11 @@ public:
 		float normalizedValue; // 0..1, drawn as a bar
 	};
 
-	StreamDeck(hid_device* device, String serialNumber, Model model, int numColumns, int numRows, bool invertX, int iconSize, int keyDataOffset);
+	StreamDeck(StreamDeckTransport* transport, String serialNumber, Model model, int numColumns, int numRows, bool invertX, int iconSize, int keyDataOffset);
 	virtual ~StreamDeck();
 
 	Model model;
-	hid_device* device;
+	std::unique_ptr<StreamDeckTransport> transport; // null for the fake device
 	String serialNumber;
 	String productName; // as reported by the device, e.g. "Stream Deck Pedal"
 
@@ -72,6 +72,7 @@ public:
 	virtual void writeImageDataHeader(MemoryOutputStream& stream, int keyIndex, int partIndex, bool isLast, int bodyLength) {}
 	virtual void writeImageData(MemoryOutputStream& stream, Image& img);
 
+	void write(const uint8_t* data, int length);
 	virtual void sendFeatureReport(const uint8_t* data, int length);
 
 	// Models with dials and a touch strip draw one box per dial on the strip
@@ -95,6 +96,9 @@ public:
 		// x is normalized 0..1 along the strip, left to right
 		virtual void streamDeckStripTapped(float x, bool longPress) {}
 		virtual void streamDeckStripSwiped(bool toRight) {}
+
+		// A Network Dock came back after a disconnect and the deck needs repainting
+		virtual void streamDeckReconnected() {}
 	};
 
 	ListenerList<StreamDeckListener> deviceListeners;

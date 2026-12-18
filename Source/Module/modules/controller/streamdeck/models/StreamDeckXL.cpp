@@ -8,8 +8,8 @@
   ==============================================================================
 */
 
-StreamDeckXL::StreamDeckXL(hid_device* device, String serialNumber) :
-	StreamDeck(device, serialNumber, STANDARD_V2, 8, 4, false, 96, 4)
+StreamDeckXL::StreamDeckXL(StreamDeckTransport* transport, String serialNumber) :
+	StreamDeck(transport, serialNumber, XL, 8, 4, false, 96, 4)
 {
 	imagePacketLength = 1024;
 	imageHeaderLength = 8;

@@ -35,6 +35,13 @@ public:
 	bool updatingDeviceList = false;
 	void updateDeviceList(StreamDeck* removedDevice = nullptr);
 
+	// IP of an Elgato Network Dock. When set, this module opens the deck behind it
+	// as the model chosen in deviceType, instead of driving a USB deck
+	StringParameter* dockHost;
+	StreamDeck* dockDevice = nullptr;
+	void updateDockDevice();
+	void repaintDevice();
+
 	int numRows;
 	int numColumns;
 	int numDials;
@@ -107,6 +114,7 @@ public:
 	virtual void streamDeckEncoderReleased(int index) override;
 	virtual void streamDeckStripTapped(float x, bool longPress) override;
 	virtual void streamDeckStripSwiped(bool toRight) override;
+	virtual void streamDeckReconnected() override;
 
 	void onControllableFeedbackUpdateInternal(ControllableContainer* cc, Controllable* c) override;
 	

@@ -23,8 +23,8 @@
 #define PACKET_SIZE 8191
 
 
-StreamDeckV1::StreamDeckV1(hid_device* device, String serialNumber) :
-	StreamDeck(device, serialNumber, STANDARD_V1, 5, 3, true, 72, 1)
+StreamDeckV1::StreamDeckV1(StreamDeckTransport* transport, String serialNumber) :
+	StreamDeck(transport, serialNumber, STANDARD_V1, 5, 3, true, 72, 1)
 {
 	resetData.add(0x0B, 0x63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 	brightnessData.add(0x05, 0x55, 0xAA, 0xD1, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -70,17 +70,8 @@ void StreamDeckV1::sendButtonImageData(int row, int column, Image& img)
 	packet2.copyFrom(page2Header.getRawDataPointer(), 0, PACKET2_HEADER_SIZE);
 	packet2.copyFrom(bitmapData.data + PACKET1_PIXELS_BYTES, PACKET2_HEADER_SIZE, PACKET2_PIXELS_BYTES);
 
-	if (device != nullptr)
-	{
-		try {
-			hid_write(device, (unsigned char*)packet1.getData(), PACKET_SIZE);
-			hid_write(device, (unsigned char*)packet2.getData(), PACKET_SIZE);
-		}
-		catch (std::exception e)
-		{
-			NLOGERROR("StreamDeck", "Error write image to device");
-		}
-	}
+	write((const uint8_t*)packet1.getData(), PACKET_SIZE);
+	write((const uint8_t*)packet2.getData(), PACKET_SIZE);
 
 	writeLock.exit();
 }

@@ -15,8 +15,8 @@
 // https://github.com/abcminiuser/python-elgato-streamdeck (Devices/StreamDeckPedal.py),
 // which also confirms the Pedal doesn't respond to the reset/brightness feature reports.
 
-StreamDeckPedal::StreamDeckPedal(hid_device* device, String serialNumber) :
-	StreamDeck(device, serialNumber, PEDAL, 3, 1, false, 0, 4)
+StreamDeckPedal::StreamDeckPedal(StreamDeckTransport* transport, String serialNumber) :
+	StreamDeck(transport, serialNumber, PEDAL, 3, 1, false, 0, 4)
 {
 }
 

@@ -76,6 +76,7 @@
 #include "modules/controller/kinect/KinectV2Module.cpp"
 #include "modules/controller/mouse/MouseModule.cpp"
 #include "modules/controller/mouse/commands/MouseModuleCommands.cpp"
+#include "modules/controller/streamdeck/StreamDeckTransport.cpp"
 #include "modules/controller/streamdeck/StreamDeck.cpp"
 #include "modules/controller/streamdeck/StreamDeckManager.cpp"
 #include "modules/controller/streamdeck/StreamDeckModule.cpp"

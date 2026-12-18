@@ -50,6 +50,8 @@ StreamDeckModule::StreamDeckModule(const String& name) :
 	targetDevice = moduleParams.addEnumParameter("Target Device", "Which connected Stream Deck this module controls. Use one module per device to drive several at once.");
 	targetDevice->isSavable = false; // saved as targetSerial instead, see getJSONData
 
+	dockHost = moduleParams.addStringParameter("Network Dock", "IP address of an Elgato Network Dock to drive the Stream Deck plugged into it. Set Device type to that deck's model. Leave empty for a USB Stream Deck.", "");
+
 	deviceType = moduleParams.addEnumParameter("Device type", "Type of the device");
 	deviceType->addOption("StreamDeck (15 buttons)", STANDARD)->addOption("StreamDeck XL (32 buttons)", XL)->addOption("StreamDeck Mini (6 buttons)", MINI)->addOption("StreamDeck + XL (36 buttons, 6 dials)", PLUS_XL)->addOption("StreamDeck Pedal (3 buttons)", PEDAL);
 
@@ -102,6 +104,7 @@ StreamDeckModule::~StreamDeckModule()
 	stopTimer();
 	if (StreamDeckManager::getInstanceWithoutCreating() != nullptr) StreamDeckManager::getInstance()->removeStreamDeckManagerListener(this);
 	setDevice(nullptr);
+	if (dockDevice != nullptr && StreamDeckManager::getInstanceWithoutCreating() != nullptr) StreamDeckManager::getInstance()->closeNetworkDevice(dockDevice);
 }
 
 void StreamDeckModule::rebuildValues()
@@ -297,7 +300,6 @@ void StreamDeckModule::setDevice(StreamDeck* newDevice)
 	if (device != nullptr)
 	{
 		device->addStreamDeckListener(this);
-		device->setBrightness(brightness->floatValue());
 
 		switch (device->model)
 		{
@@ -324,20 +326,10 @@ void StreamDeckModule::setDevice(StreamDeck* newDevice)
 		}
 
 		// Strip redraws are coalesced so a fast dial spin doesn't send one image per click
-		if (device->numEncoders > 0)
-		{
-			stripNeedsRedraw = true;
-			startTimerHz(30);
-		}
+		if (device->numEncoders > 0) startTimerHz(30);
 
 		// Paint the new device, e.g. one picked in Target Device or attached after the session loaded
-		for (int i = 0; i < numRows; ++i)
-		{
-			for (int j = 0; j < numColumns; j++)
-			{
-				updateButton(i, j);
-			}
-		}
+		repaintDevice();
 	}
 
 	//rebuildValues();
@@ -346,6 +338,75 @@ void StreamDeckModule::setDevice(StreamDeck* newDevice)
 
 	isConnected->setValue(device != nullptr);
 
+}
+
+void StreamDeckModule::repaintDevice()
+{
+	if (device == nullptr) return;
+
+	device->setBrightness(brightness->floatValue());
+	if (device->numEncoders > 0) stripNeedsRedraw = true;
+
+	for (int i = 0; i < numRows; ++i)
+	{
+		for (int j = 0; j < numColumns; j++)
+		{
+			updateButton(i, j);
+		}
+	}
+}
+
+void StreamDeckModule::streamDeckReconnected()
+{
+	// Called from the deck's read thread
+	WeakReference<ControllableContainer> weakThis(this);
+	MessageManager::callAsync([weakThis]()
+	{
+		if (weakThis != nullptr) static_cast<StreamDeckModule*>(weakThis.get())->repaintDevice();
+	});
+}
+
+void StreamDeckModule::updateDockDevice()
+{
+	String host = dockHost->stringValue().trim();
+
+	// IPs only: a DNS lookup has no timeout, and could outlast the wait for the read thread to stop
+	if (host.isNotEmpty() && IPAddress(host).toString() != host)
+	{
+		NLOGWARNING(niceName, "Network Dock must be an IP address, for example 192.168.1.50");
+		host = "";
+	}
+
+	StreamDeck::Model model = StreamDeck::STANDARD_V2;
+	switch (deviceType->getValueDataAsEnum<DeviceType>())
+	{
+	case STANDARD: model = StreamDeck::STANDARD_V2; break;
+	case MINI: model = StreamDeck::MINI; break;
+	case XL: model = StreamDeck::XL; break;
+	case PLUS_XL: model = StreamDeck::PLUS_XL; break;
+	case PEDAL: model = StreamDeck::PEDAL; break;
+	}
+
+	if (dockDevice == nullptr && host.isEmpty()) return;
+	if (dockDevice != nullptr && dockDevice->serialNumber == StreamDeckManager::getNetworkSerial(host) && dockDevice->model == model) return;
+
+	if (dockDevice != nullptr)
+	{
+		StreamDeck* old = dockDevice;
+		dockDevice = nullptr;
+		StreamDeckManager::getInstance()->closeNetworkDevice(old);
+	}
+
+	if (host.isEmpty())
+	{
+		if (targetSerial.startsWith(StreamDeckManager::getNetworkSerial(""))) targetSerial = "";
+		updateDeviceList();
+		return;
+	}
+
+	// Set the target first so deviceAdded picks the new deck
+	targetSerial = StreamDeckManager::getNetworkSerial(host);
+	dockDevice = StreamDeckManager::getInstance()->openNetworkDevice(host, model);
 }
 
 void StreamDeckModule::updateButton(int row, int column)
@@ -532,9 +593,16 @@ void StreamDeckModule::onControllableFeedbackUpdateInternal(ControllableContaine
 		return;
 	}
 
+	if (c == dockHost)
+	{
+		if (!isCurrentlyLoadingData) updateDockDevice(); // afterLoadJSONDataInternal opens it once Device type is loaded too
+		return;
+	}
+
 	if (c == deviceType)
 	{
 		rebuildValues();
+		if (dockDevice != nullptr && !isCurrentlyLoadingData) updateDockDevice();
 	}
 
 	if (c == dialRangeMin || c == dialRangeMax)
@@ -592,6 +660,9 @@ void StreamDeckModule::updateDeviceList(StreamDeck* removedDevice)
 	StreamDeck* firstFound = nullptr;
 	StreamDeck* target = nullptr;
 
+	// A module with a Network Dock always drives that dock's deck
+	if (dockDevice != nullptr) targetSerial = dockDevice->serialNumber;
+
 	updatingDeviceList = true;
 	targetDevice->clearOptions();
 	targetDevice->addOption("First found", "");
@@ -599,7 +670,7 @@ void StreamDeckModule::updateDeviceList(StreamDeck* removedDevice)
 	for (auto* d : StreamDeckManager::getInstance()->devices)
 	{
 		if (d == removedDevice) continue; // deviceRemoved is called while it's still in the manager's list
-		if (firstFound == nullptr) firstFound = d;
+		if (firstFound == nullptr && (d->transport == nullptr || !d->transport->isNetwork())) firstFound = d; // a dock deck belongs to the module that opened it
 		if (d->serialNumber == targetSerial) target = d;
 		targetDevice->addOption((d->productName.isNotEmpty() ? d->productName : "Stream Deck") + " (" + d->serialNumber + ")", d->serialNumber, false);
 	}
@@ -642,5 +713,6 @@ void StreamDeckModule::loadJSONDataItemInternal(var data)
 void StreamDeckModule::afterLoadJSONDataInternal()
 {
 	Module::afterLoadJSONDataInternal();
+	updateDockDevice(); // the Network Dock is only opened here when loading, once Device type is known
 	//rebuildValues();
 }
