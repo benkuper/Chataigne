@@ -14,7 +14,7 @@ class StreamDeckMini :
 	public StreamDeck
 {
 public:
-	StreamDeckMini(hid_device* device, String serialNumbe);
+	StreamDeckMini(StreamDeckTransport* transport, String serialNumbe);
 	~StreamDeckMini();
 
 	virtual void sendButtonImageData(int row, int column, Image& img) override;

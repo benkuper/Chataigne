@@ -13,7 +13,7 @@ class StreamDeckPlusXL :
 	public StreamDeck
 {
 public:
-	StreamDeckPlusXL(hid_device* device, String serialNumber);
+	StreamDeckPlusXL(StreamDeckTransport* transport, String serialNumber);
 	~StreamDeckPlusXL() {}
 
 	static const int stripWidth = 1200;

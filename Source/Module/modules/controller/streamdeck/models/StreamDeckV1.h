@@ -14,7 +14,7 @@ class StreamDeckV1 :
 	public StreamDeck
 {
 public:
-	StreamDeckV1(hid_device* device, String serialNumber);
+	StreamDeckV1(StreamDeckTransport* transport, String serialNumber);
 	~StreamDeckV1();
 
 	// Inherited via StreamDeck

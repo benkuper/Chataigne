@@ -1064,6 +1064,10 @@
                     file="Source/Module/modules/controller/streamdeck/StreamDeckManager.cpp"/>
               <FILE id="RTRxqS" name="StreamDeckManager.h" compile="0" resource="0"
                     file="Source/Module/modules/controller/streamdeck/StreamDeckManager.h"/>
+              <FILE id="sdTr4C" name="StreamDeckTransport.cpp" compile="0" resource="0"
+                    file="Source/Module/modules/controller/streamdeck/StreamDeckTransport.cpp"/>
+              <FILE id="sdTr4H" name="StreamDeckTransport.h" compile="0" resource="0"
+                    file="Source/Module/modules/controller/streamdeck/StreamDeckTransport.h"/>
               <FILE id="RWJ5Wj" name="StreamDeckModule.cpp" compile="0" resource="0"
                     file="Source/Module/modules/controller/streamdeck/StreamDeckModule.cpp"/>
               <FILE id="MRe3Zu" name="StreamDeckModule.h" compile="0" resource="0"

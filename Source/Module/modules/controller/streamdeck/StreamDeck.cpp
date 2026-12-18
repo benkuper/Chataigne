@@ -10,10 +10,10 @@
 
 #include "Module/ModuleIncludes.h"
 
-StreamDeck::StreamDeck(hid_device* device, String serialNumber, Model model, int numColumns, int numRows, bool invertX, int iconSize, int keyDataOffset) :
+StreamDeck::StreamDeck(StreamDeckTransport* transport, String serialNumber, Model model, int numColumns, int numRows, bool invertX, int iconSize, int keyDataOffset) :
 	Thread("StreamDeck"),
 	model(model),
-	device(device),
+	transport(transport),
 	serialNumber(serialNumber),
 	numKeys(numRows* numColumns),
 	numRows(numRows),
@@ -25,7 +25,6 @@ StreamDeck::StreamDeck(hid_device* device, String serialNumber, Model model, int
 	imageHeaderLength(0)
 {
 
-	if (device != nullptr) hid_set_nonblocking(device, 1);
 	for (int i = 0; i < numKeys; ++i) buttonStates.add(false);
 
 	startThread();
@@ -33,7 +32,7 @@ StreamDeck::StreamDeck(hid_device* device, String serialNumber, Model model, int
 
 StreamDeck::~StreamDeck()
 {
-	stopThread(500);
+	stopThread(2000);
 }
 
 void StreamDeck::reset()
@@ -123,7 +122,7 @@ void StreamDeck::sendButtonImageData(int row, int column, Image& img)
 		partStream.write((uint8*)imageData.getData() + byteOffset, numPartBytes);
 		partStream.writeRepeatedByte(0, imagePacketLength - partStream.getDataSize());
 
-		hid_write(device, (unsigned char*)partStream.getData(), imagePacketLength);
+		write((const uint8_t*)partStream.getData(), imagePacketLength);
 
 		byteOffset += numPartBytes;
 		remainingBytes -= numPartBytes;
@@ -132,25 +131,20 @@ void StreamDeck::sendButtonImageData(int row, int column, Image& img)
 	writeLock.exit();
 }
 
+void StreamDeck::write(const uint8_t* data, int length)
+{
+	if (transport != nullptr) transport->write(data, length);
+}
+
 void StreamDeck::sendFeatureReport(const uint8_t* data, int length)
 {
-	if (device == nullptr)
+	if (transport == nullptr)
 	{
 		NLOGWARNING("Stream Deck", "Trying to communicate with disconnected device");
 		return;
 	}
 
-	if (device != nullptr)
-	{
-		try
-		{
-			hid_send_feature_report(device, data, length);
-		}
-		catch (std::exception e)
-		{
-			NLOGERROR("Stream Deck", "Error trying to communicate with device : " << e.what());
-		}
-	}
+	transport->sendFeatureReport(data, length);
 }
 
 void StreamDeck::processInputReport(const unsigned char* data, int length)
@@ -173,22 +167,24 @@ void StreamDeck::processInputReport(const unsigned char* data, int length)
 
 void StreamDeck::run()
 {
+	if (transport == nullptr) return;
+
+	auto* dock = dynamic_cast<StreamDeckDockTransport*>(transport.get());
+	bool wasConnected = false;
+
 	unsigned char data[1024];
-	while (!threadShouldExit() && device != nullptr)
+	while (!threadShouldExit())
 	{
+		int numRead = transport->read(data, 1024);
+		if (numRead > 0) processInputReport(data, numRead);
 
-		try
+		if (dock != nullptr && dock->connected != wasConnected)
 		{
-			int numRead = device != nullptr ? hid_read(device, data, 1024) : 0;
-			if (numRead > 0) processInputReport(data, numRead);
-		}
-		catch (std::exception e)
-		{
-			NLOGERROR("Stream Deck", "Error trying to read from device");
-			device = nullptr;
-			return;
+			wasConnected = dock->connected;
+			if (wasConnected) deviceListeners.call(&StreamDeckListener::streamDeckReconnected);
 		}
 
-		wait(20);
+		// Drain queued reports before sleeping, a dock can deliver several in one read
+		if (numRead <= 0) wait(20);
 	}
 }

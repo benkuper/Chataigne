@@ -29,9 +29,14 @@ public:
 	static bool isSupportedPID(int pid);
 	void checkDevices();
 	StreamDeck* getItemWithSerial(StringRef serial);
-	StreamDeck* getItemWithHidDevice(hid_device* device);
-
 	StreamDeck* openDevice(hid_device_info* deviceInfo);
+	static StreamDeck* createDevice(StreamDeck::Model model, StreamDeckTransport* transport, const String& serial);
+
+	// Decks behind an Elgato Network Dock can't be enumerated like USB ones (the dock
+	// doesn't say which model is plugged in, as far as we know), so the module opens them by host
+	static String getNetworkSerial(const String& host) { return "dock:" + host; }
+	StreamDeck* openNetworkDevice(const String& host, StreamDeck::Model model);
+	void closeNetworkDevice(StreamDeck* device);
 
 	virtual void timerCallback() override;
 

@@ -18,8 +18,8 @@
   ==============================================================================
 */
 
-StreamDeckPlusXL::StreamDeckPlusXL(hid_device* device, String serialNumber) :
-	StreamDeck(device, serialNumber, PLUS_XL, 9, 4, false, 112, 4)
+StreamDeckPlusXL::StreamDeckPlusXL(StreamDeckTransport* transport, String serialNumber) :
+	StreamDeck(transport, serialNumber, PLUS_XL, 9, 4, false, 112, 4)
 {
 	imagePacketLength = 1024;
 	imageHeaderLength = 8;
@@ -103,7 +103,7 @@ void StreamDeckPlusXL::setEncoderDisplays(const Array<EncoderDisplay>& displays)
 
 void StreamDeckPlusXL::sendStripImage(const Image& img)
 {
-	if (device == nullptr || Engine::mainEngine->isClearing) return;
+	if (transport == nullptr || Engine::mainEngine->isClearing) return;
 
 	// The strip only accepts a full-panel image, in its native portrait orientation
 	MemoryOutputStream jpeg;
@@ -134,7 +134,7 @@ void StreamDeckPlusXL::sendStripImage(const Image& img)
 		packet.write((uint8*)jpeg.getData() + offset, body);
 		packet.writeRepeatedByte(0, imagePacketLength - packet.getDataSize());
 
-		hid_write(device, (unsigned char*)packet.getData(), imagePacketLength);
+		write((const uint8_t*)packet.getData(), imagePacketLength);
 		offset += body;
 	}
 }

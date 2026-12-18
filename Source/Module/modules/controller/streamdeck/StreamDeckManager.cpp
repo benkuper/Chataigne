@@ -19,7 +19,7 @@ StreamDeckManager::StreamDeckManager() :
 
 StreamDeckManager::~StreamDeckManager()
 {
-
+	for (auto& d : devices) d->stopThread(2000);
 }
 
 void StreamDeckManager::checkDevices()
@@ -73,6 +73,7 @@ void StreamDeckManager::checkDevices()
 	Array<StreamDeck*> devicesToRemove;
 	for (auto& d : devices)
 	{
+		if (d->transport != nullptr && d->transport->isNetwork()) continue; // opened and closed by their module
 		if (!foundSerials.contains(d->serialNumber))
 		{
 			//if (d->flashState == Device::FLASHING) continue;
@@ -83,6 +84,7 @@ void StreamDeckManager::checkDevices()
 
 	for (auto& d : devicesToRemove)
 	{
+		d->stopThread(2000); // the read thread calls the model's virtual methods, so stop it before deletion starts
 		deviceManagerListeners.call(&StreamDeckManagerListener::deviceRemoved, d);
 		devices.removeObject(d);
 		changed = true;
@@ -101,13 +103,6 @@ StreamDeck* StreamDeckManager::getItemWithSerial(StringRef serial)
 	return nullptr;
 }
 
-StreamDeck* StreamDeckManager::getItemWithHidDevice(hid_device* device)
-{
-
-	for (auto& d : devices) if (d->device == device) return d;
-	return nullptr;
-}
-
 StreamDeck* StreamDeckManager::openDevice(hid_device_info* deviceInfo)
 {
 	if (deviceInfo->vendor_id == 0 || deviceInfo->product_id == 0 || deviceInfo->serial_number == 0) return nullptr;
@@ -121,49 +116,66 @@ StreamDeck* StreamDeckManager::openDevice(hid_device_info* deviceInfo)
 
 	LOG("Stream Deck added : " << deviceInfo->product_string << " (" << deviceInfo->manufacturer_string << ") " << deviceInfo->serial_number << " : " << String::toHexString(deviceInfo->vendor_id) << ", " << String::toHexString(deviceInfo->product_id) << ", " << deviceInfo->product_string);
 
-	StreamDeck* cd = nullptr;
-	
+	StreamDeck::Model model;
 	switch (deviceInfo->product_id)
 	{
-	case PID_MINI:
-		cd = new StreamDeckMini(d, String(deviceInfo->serial_number));
-		break;
-
-	case PID_V1:
-		cd = new StreamDeckV1(d, String(deviceInfo->serial_number));
-		break;
-
-	case PID_V2:
-	case PID_MK2:
-		cd = new StreamDeckV2(d, String(deviceInfo->serial_number));
-		break;
-
-	case PID_XL:
-	case PID_XL_V2:
-		cd = new StreamDeckXL(d, String(deviceInfo->serial_number));
-		break;
-
-	case PID_PLUS_XL:
-		cd = new StreamDeckPlusXL(d, String(deviceInfo->serial_number));
-		break;
-
-	case PID_PEDAL:
-		cd = new StreamDeckPedal(d, String(deviceInfo->serial_number));
-		break;
-
-	}
-
-	if (cd == nullptr)
-	{
+	case PID_MINI: model = StreamDeck::MINI; break;
+	case PID_V1: model = StreamDeck::STANDARD_V1; break;
+	case PID_V2: case PID_MK2: model = StreamDeck::STANDARD_V2; break;
+	case PID_XL: case PID_XL_V2: model = StreamDeck::XL; break;
+	case PID_PLUS_XL: model = StreamDeck::PLUS_XL; break;
+	case PID_PEDAL: model = StreamDeck::PEDAL; break;
+	default:
 		LOGERROR("StreamDeck model not supported : " << (int)deviceInfo->product_id);
 		hid_close(d);
 		return nullptr;
 	}
 
+	StreamDeck* cd = createDevice(model, new StreamDeckHidTransport(d), String(deviceInfo->serial_number));
+
 	if (deviceInfo->product_string != nullptr) cd->productName = String(deviceInfo->product_string);
 	devices.add(cd);
 	deviceManagerListeners.call(&StreamDeckManagerListener::deviceAdded, cd);
 	return cd;
+}
+
+StreamDeck* StreamDeckManager::createDevice(StreamDeck::Model model, StreamDeckTransport* transport, const String& serial)
+{
+	switch (model)
+	{
+	case StreamDeck::MINI: return new StreamDeckMini(transport, serial);
+	case StreamDeck::STANDARD_V1: return new StreamDeckV1(transport, serial);
+	case StreamDeck::STANDARD_V2: return new StreamDeckV2(transport, serial);
+	case StreamDeck::XL: return new StreamDeckXL(transport, serial);
+	case StreamDeck::PLUS_XL: return new StreamDeckPlusXL(transport, serial);
+	case StreamDeck::PEDAL: return new StreamDeckPedal(transport, serial);
+	}
+
+	delete transport;
+	return nullptr;
+}
+
+StreamDeck* StreamDeckManager::openNetworkDevice(const String& host, StreamDeck::Model model)
+{
+	StreamDeck* cd = createDevice(model, new StreamDeckDockTransport(host), getNetworkSerial(host));
+	if (cd == nullptr) return nullptr;
+
+	LOG("Stream Deck added on Network Dock " << host);
+	cd->productName = "Network Dock " + host;
+	devices.add(cd);
+	deviceManagerListeners.call(&StreamDeckManagerListener::deviceAdded, cd);
+	queuedNotifier.addMessage(new StreamDeckManagerEvent(StreamDeckManagerEvent::DEVICES_CHANGED));
+	return cd;
+}
+
+void StreamDeckManager::closeNetworkDevice(StreamDeck* device)
+{
+	if (device == nullptr || !devices.contains(device)) return;
+
+	device->stopThread(2000);
+	deviceManagerListeners.call(&StreamDeckManagerListener::deviceRemoved, device);
+	devices.removeObject(device);
+	queuedNotifier.addMessage(new StreamDeckManagerEvent(StreamDeckManagerEvent::DEVICES_CHANGED));
 }
 
 bool StreamDeckManager::isSupportedPID(int pid)
