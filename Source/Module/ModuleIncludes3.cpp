@@ -40,6 +40,7 @@
 #include "modules/tcp/tcpserver/ui/TCPServerModuleUI.cpp"
 #include "modules/udp/UDPModule.cpp"
 #include "modules/websocket/WebSocketClientModule.cpp"
+#include "modules/pixlite/PixLiteModule.cpp"
 #include "modules/websocket/WebSocketServerModule.cpp"
 #include "modules/websocket/ui/WebSocketServerModuleUI.cpp"
 

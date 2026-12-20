@@ -84,6 +84,7 @@
 
 #include "modules/udp/UDPModule.h"
 #include "modules/websocket/WebSocketClientModule.h"
+#include "modules/pixlite/PixLiteModule.h"
 #include "modules/websocket/WebSocketServerModule.h"
 
 //#include "modules/controller/keyboard/KeyboardMacFunctions.h" //with #if JUCE_MAC inside KeyboardModule.cpp
