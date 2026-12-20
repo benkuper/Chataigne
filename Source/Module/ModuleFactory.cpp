@@ -62,6 +62,7 @@ ModuleFactory::ModuleFactory() {
 #endif
 	defs.add(new ModuleDefinition("Hardware", "GPIO", &GPIOModule::create));
 	defs.add(new ModuleDefinition("Hardware", "Phidget", &PhidgetModule::create));
+	defs.add(new ModuleDefinition("Hardware", "PixLite Mk3 (Native)", &PixLiteModule::create));
 
 
 	defs.add(new ModuleDefinition("Software", "DLight", &DLightModule::create));
