@@ -819,6 +819,7 @@
 		BDB99CA1C253489009BCD225 /* Morpher.h */ /* Morpher.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Morpher.h; path = ../../Source/CustomVariables/Preset/Morpher/Morpher.h; sourceTree = SOURCE_ROOT; };
 		BDD749FA254591C8E052CB10 /* MergeFilter.cpp */ /* MergeFilter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MergeFilter.cpp; path = ../../Source/Common/Processor/Mapping/Filter/filters/conversion/MergeFilter.cpp; sourceTree = SOURCE_ROOT; };
 		BDDD91FA916EAD488BCE4808 /* StreamDeckPlusXL.h */ /* StreamDeckPlusXL.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = StreamDeckPlusXL.h; path = ../../Source/Module/modules/controller/streamdeck/models/StreamDeckPlusXL.h; sourceTree = SOURCE_ROOT; };
+		BE0E1483FE553494387A60A3 /* StreamDeckTransport.cpp */ /* StreamDeckTransport.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = StreamDeckTransport.cpp; path = ../../Source/Module/modules/controller/streamdeck/StreamDeckTransport.cpp; sourceTree = SOURCE_ROOT; };
 		BE4924D424A41C0A3275F3C4 /* ModuleUI.cpp */ /* ModuleUI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ModuleUI.cpp; path = ../../Source/Module/ui/ModuleUI.cpp; sourceTree = SOURCE_ROOT; };
 		BEB54714E4B90120D22D47D6 /* BaseCommand.h */ /* BaseCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BaseCommand.h; path = ../../Source/Common/Command/BaseCommand.h; sourceTree = SOURCE_ROOT; };
 		BEB5FC676103F81A003208E8 /* WakeOnLanCommand.cpp */ /* WakeOnLanCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WakeOnLanCommand.cpp; path = ../../Source/Module/modules/system/os/commands/WakeOnLanCommand.cpp; sourceTree = SOURCE_ROOT; };
@@ -1047,6 +1048,7 @@
 		FC4F8E36F23BD11587DB882F /* motion_plus.c */ /* motion_plus.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = motion_plus.c; path = ../../Source/Module/modules/controller/wiimote/lib/wiiuse/motion_plus.c; sourceTree = SOURCE_ROOT; };
 		FC76F2E50BCEC7920127A00D /* MappingLayerEditor.cpp */ /* MappingLayerEditor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MappingLayerEditor.cpp; path = ../../Source/TimeMachine/Sequence/layers/mapping/ui/MappingLayerEditor.cpp; sourceTree = SOURCE_ROOT; };
 		FCBA675DBE6482B9FE7F1034 /* PosiStageNetCommand.h */ /* PosiStageNetCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PosiStageNetCommand.h; path = ../../Source/Module/modules/posistagenet/commands/PosiStageNetCommand.h; sourceTree = SOURCE_ROOT; };
+		FD30431E437A6D56410B296D /* StreamDeckTransport.h */ /* StreamDeckTransport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = StreamDeckTransport.h; path = ../../Source/Module/modules/controller/streamdeck/StreamDeckTransport.h; sourceTree = SOURCE_ROOT; };
 		FD32DB7DAF3C1E0ED9B1FF46 /* ChataigneGPIO.c */ /* ChataigneGPIO.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = ChataigneGPIO.c; path = ../../Source/Module/modules/gpio/gpiod/ChataigneGPIO.c; sourceTree = SOURCE_ROOT; };
 		FD7380F983823A057E46080D /* ResolumeBaseCommand.h */ /* ResolumeBaseCommand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ResolumeBaseCommand.h; path = ../../Source/Module/modules/osc/resolume/commands/ResolumeBaseCommand.h; sourceTree = SOURCE_ROOT; };
 		FDA66B0C63233B93546CB4F3 /* UVCValue.h */ /* UVCValue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = UVCValue.h; path = ../../Source/Module/modules/controller/uvc/lib/UVCControllerCore/include/UVCValue.h; sourceTree = SOURCE_ROOT; };
@@ -3754,6 +3756,8 @@
 				743E0CFF477957077A08AB44,
 				4117B7EBA8E2519477B13B03,
 				25BEBD67D99D0F053109ECD4,
+				BE0E1483FE553494387A60A3,
+				FD30431E437A6D56410B296D,
 				829270114E6479B154663AFB,
 				C83B5CE21064E44E054924B8,
 			);
@@ -4189,7 +4193,7 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_2F3811D6=1",
-					"JUCE_APP_VERSION=1.10.6b8",
+					"JUCE_APP_VERSION=1.10.6",
 					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",
@@ -4275,7 +4279,7 @@
 					"USE_ABLETONLINK=1",
 					"LINK_PLATFORM_MACOSX=1",
 					"JUCER_XCODE_MAC_2F3811D6=1",
-					"JUCE_APP_VERSION=1.10.6b8",
+					"JUCE_APP_VERSION=1.10.6",
 					"JUCE_APP_VERSION_HEX=0x10a06",
 					"JucePlugin_Build_VST=0",
 					"JucePlugin_Build_VST3=0",

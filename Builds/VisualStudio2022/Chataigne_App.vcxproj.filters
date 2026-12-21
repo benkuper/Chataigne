@@ -1924,6 +1924,9 @@
     <ClCompile Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckManager.cpp">
       <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckTransport.cpp">
+      <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckModule.cpp">
       <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
     </ClCompile>
@@ -5215,6 +5218,9 @@
       <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckManager.h">
+      <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckTransport.h">
       <Filter>Chataigne\Source\Module\modules\controller\streamdeck</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\controller\streamdeck\StreamDeckModule.h">
