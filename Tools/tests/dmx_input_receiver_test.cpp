@@ -44,6 +44,21 @@ static void testScriptReceivers()
         "DMX script calls tolerate a retained object after module deletion");
 }
 
+static void testUnavailableSerialPort()
+{
+    SerialDeviceInfo info("", "Unavailable DMX port", "");
+    SerialDevice port(new serial::Serial(), &info);
+    DMXOpenUSBDevice device;
+    device.setCurrentPort(&port);
+    check(!device.isConnected->boolValue(), "a serial port that fails to open stays disconnected");
+    uint8 levels[] = { 0 };
+    device.sendDMXValuesInternal(0, 0, 0, levels, 1);
+    device.setCurrentPort(nullptr);
+    device.sendDMXValuesInternal(0, 0, 0, levels, 1);
+    check(device.dmxPort == nullptr && !device.isConnected->boolValue(),
+        "the failed port can be removed while output is enabled");
+}
+
 struct InputRecorder : DMXDevice::DMXDeviceListener
 {
     std::mutex mutex;
@@ -219,7 +234,7 @@ int main()
     DMXReceiverTestApplication app;
     app.engine.reset(new ChataigneEngine());
     int result = 0;
-    try { testScriptReceivers(); testSACN(); testArtNet(); }
+    try { testScriptReceivers(); testUnavailableSerialPort(); testSACN(); testArtNet(); }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; result = 1; }
     app.engine.reset();
     return result;

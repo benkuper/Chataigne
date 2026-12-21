@@ -49,7 +49,7 @@ public:
 	~GenericControllableManagerLinkedContainer();
 
 	GenericControllableManager* manager;
-	HashMap<Parameter*, Parameter*> linkMap;
+	HashMap<Parameter*, WeakReference<Parameter>> linkMap;
 	Array<Parameter*, CriticalSection> changingParams;
 
 	bool keepValuesInSync;
@@ -61,7 +61,9 @@ public:
 	void syncItems(bool syncValues);
 
 	void itemAdded(GenericControllableItem*) override;
+	void itemsAdded(Array<GenericControllableItem*> items) override;
 	void itemRemoved(GenericControllableItem*) override;
+	void itemsRemoved(Array<GenericControllableItem*> items) override;
 	void itemsReordered() override;
 	void enumOptionAdded(EnumParameter* source, const String&) override;
 	void enumOptionUpdated(EnumParameter* source, int index, const String&, const String&) override;

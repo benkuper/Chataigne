@@ -237,7 +237,7 @@ String OSModule::launchChildProcessBlocking(const String& command)
 var OSModule::launchFileFromScript(const var::NativeFunctionArgs& args)
 {
 	OSModule* m = getObjectFromJS<OSModule>(args);
-	if (!m->enabled->boolValue()) return var();
+	if (m == nullptr || !m->enabled->boolValue()) return var();
 
 	if (!checkNumArgs(m->niceName, args, 1)) return var();
 
@@ -274,7 +274,7 @@ void OSModule::checkAppControl()
 var OSModule::launchCommandFromScript(const var::NativeFunctionArgs& args)
 {
 	OSModule* m = getObjectFromJS<OSModule>(args);
-	if (!m->enabled->boolValue()) return var();
+	if (m == nullptr || !m->enabled->boolValue()) return var();
 
 	if (!checkNumArgs(m->niceName, args, 1)) return var();
 
@@ -323,7 +323,7 @@ void OSModule::updatePingStatusValues()
 var OSModule::launchProcessFromScript(const var::NativeFunctionArgs& args)
 {
 	OSModule* m = getObjectFromJS<OSModule>(args);
-	if (!m->enabled->boolValue()) return var();
+	if (m == nullptr || !m->enabled->boolValue()) return var();
 
 	if (!checkNumArgs(m->niceName, args, 1)) return var();
 
@@ -336,7 +336,7 @@ var OSModule::launchProcessFromScript(const var::NativeFunctionArgs& args)
 var OSModule::isProcessRunningFromScript(const var::NativeFunctionArgs& args)
 {
 	OSModule* m = getObjectFromJS<OSModule>(args);
-	if (!checkNumArgs(m->niceName, args, 1)) return var();
+	if (m == nullptr || !checkNumArgs(m->niceName, args, 1)) return var();
 
 	return m->isProcessRunning(args.arguments[0].toString());
 }
@@ -409,7 +409,7 @@ void OSModule::onControllableFeedbackUpdateInternal(ControllableContainer* cc, C
 var OSModule::getRunningProcessesFromScript(const var::NativeFunctionArgs& args)
 {
 	OSModule* m = getObjectFromJS<OSModule>(args);
-	if (!checkNumArgs(m->niceName, args, 1)) return var();
+	if (m == nullptr || !checkNumArgs(m->niceName, args, 1)) return var();
 
 	var result;
 	StringArray processes = m->getRunningProcesses();

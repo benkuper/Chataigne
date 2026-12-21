@@ -412,6 +412,7 @@ void VideoGLContext::applySharedContexts()
 
 	// getRawContext() is only valid once the holder's CachedImage has created the
 	// native context on its render thread. Until then we simply retry later.
+	if (!canRenderVideo.load()) return;
 	void* const raw = context.getRawContext();
 	if (raw == nullptr) return;
 
@@ -424,6 +425,8 @@ void VideoGLContext::applySharedContexts()
 
 void VideoGLContext::checkComponents(bool isClosing, bool isDrawing)
 {
+	if (!isClosing && !canRenderVideo.load()) return;
+
 	juce::Array<Client*> initClients, runningClients;
 
 	{
@@ -532,6 +535,15 @@ void VideoGLContext::newOpenGLContextCreated()
 
 	NLOG("Video", "OpenGL init :\n" << openGLInfo);
 
+	const bool supported = context.areShadersAvailable() && glCreateShader != nullptr
+		&& glGenFramebuffers != nullptr && glBindFramebuffer != nullptr;
+	canRenderVideo.store(supported);
+	if (!supported)
+	{
+		NLOGERROR("Video", "Video rendering requires OpenGL shaders and framebuffer support. " << openGLInfo);
+		return;
+	}
+
 #if JUCE_MAC
 	// setSwapInterval before attach never reached the native context, so JUCE
 	// left this 1x1 view at interval 1. An occluded view then sleeps in 16 ms
@@ -558,6 +570,8 @@ void VideoGLContext::newOpenGLContextCreated()
 
 void VideoGLContext::renderOpenGL()
 {
+	if (!canRenderVideo.load()) return;
+
 	const double t = Time::getMillisecondCounterHiRes();
 	// A running display link measures the refresh, so a second render inside
 	// that period is dropped. Without one, keep the 16 ms ceiling: rendering
@@ -580,6 +594,8 @@ void VideoGLContext::timerCallback()
 
 void VideoGLContext::openGLContextClosing()
 {
+	if (!canRenderVideo.exchange(false)) return;
+
 	checkComponents(true, false);
 	CompositionRenderer::releaseGLResources();
 }

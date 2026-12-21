@@ -129,6 +129,7 @@ private:
 	void stopRendering();
 
 	std::atomic<int> renderUsers { 0 };
+	std::atomic<bool> canRenderVideo { false };
 	bool rendering = false;
 	bool gpuPreferenceApplied = false;
 

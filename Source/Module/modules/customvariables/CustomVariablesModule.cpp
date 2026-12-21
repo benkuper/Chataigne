@@ -140,7 +140,7 @@ GenericControllableManagerLinkedContainer::~GenericControllableManagerLinkedCont
 {
 	manager->removeBaseManagerListener(this);
 
-	HashMap<Parameter*, Parameter*>::Iterator i(linkMap);
+	decltype(linkMap)::Iterator i(linkMap);
 	while (i.next())
 	{
 		Parameter* source = i.getValue();
@@ -156,7 +156,7 @@ GenericControllableManagerLinkedContainer::~GenericControllableManagerLinkedCont
 
 void GenericControllableManagerLinkedContainer::resetAndBuildValues(bool syncValues)
 {
-	HashMap<Parameter*, Parameter*>::Iterator i(linkMap);
+	decltype(linkMap)::Iterator i(linkMap);
 	while (i.next())
 	{
 		Parameter* source = i.getValue();
@@ -234,7 +234,7 @@ void GenericControllableManagerLinkedContainer::syncItems(bool syncValues)
 	for (auto& p : pList)
 	{
 		if (p == nullptr || p.wasObjectDeleted()) continue;
-		syncItem(p.get(), linkMap.contains(p.get()) ? linkMap[p.get()] : nullptr, syncValues);
+		syncItem(p.get(), getSourceForParameter(p.get()), syncValues);
 	}
 }
 
@@ -245,23 +245,28 @@ void GenericControllableManagerLinkedContainer::itemAdded(GenericControllableIte
 	addValueFromItem(dynamic_cast<Parameter*>(gci->controllable));
 }
 
+void GenericControllableManagerLinkedContainer::itemsAdded(Array<GenericControllableItem*> items)
+{
+	for (auto* item : items) itemAdded(item);
+}
+
 void GenericControllableManagerLinkedContainer::itemRemoved(GenericControllableItem* gci)
 {
-	if (gci == nullptr || gci->controllable == nullptr) return;
-	if (gci->controllable->type == Controllable::TRIGGER) return;
-	Parameter* p = dynamic_cast<Parameter*>(getControllableByName(gci->niceName, true));
-	if (p != nullptr)
-	{
-		Parameter* source = linkMap.contains(p) ? linkMap[p] : nullptr;
-		if (source != nullptr)
-		{
-			source->removeControllableListener(this);
-			source->removeParameterListener(this);
-			if (source->type == source->ENUM) ((EnumParameter*)source)->removeEnumParameterListener(this);
-		}
-		linkMap.remove(p);
-		removeControllable(p);
-	}
+	auto* source = gci != nullptr ? dynamic_cast<Parameter*>(gci->controllable) : nullptr;
+	if (source == nullptr) return;
+	auto* mirror = getParameterForSource(source);
+	if (mirror == nullptr) return;
+
+	linkMap.remove(mirror);
+	source->removeControllableListener(this);
+	source->removeParameterListener(this);
+	if (auto* enumSource = dynamic_cast<EnumParameter*>(source)) enumSource->removeEnumParameterListener(this);
+	removeControllable(mirror);
+}
+
+void GenericControllableManagerLinkedContainer::itemsRemoved(Array<GenericControllableItem*> items)
+{
+	for (auto* item : items) itemRemoved(item);
 }
 
 void GenericControllableManagerLinkedContainer::itemsReordered()
@@ -352,12 +357,13 @@ void GenericControllableManagerLinkedContainer::controllableAttributeChanged(Con
 
 Parameter* GenericControllableManagerLinkedContainer::getParameterForSource(Parameter* p)
 {
-	HashMap<Parameter*, Parameter*>::Iterator i(linkMap);
-	while (i.next()) if (p == i.getValue()) return i.getKey();
+	if (p == nullptr) return nullptr;
+	decltype(linkMap)::Iterator i(linkMap);
+	while (i.next()) if (p == i.getValue().get()) return i.getKey();
 	return nullptr;
 }
 
 Parameter* GenericControllableManagerLinkedContainer::getSourceForParameter(Parameter* p)
 {
-	return linkMap.contains(p) ? linkMap[p] : nullptr;
+	return linkMap[p].get();
 }

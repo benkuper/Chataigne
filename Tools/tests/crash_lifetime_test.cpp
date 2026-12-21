@@ -36,6 +36,131 @@ static void pumpMessages(int milliseconds)
     } while (Time::getMillisecondCounterHiRes() < end);
 }
 
+static void testOSScriptReceivers()
+{
+    const auto callbacks = { OSModule::launchFileFromScript, OSModule::launchCommandFromScript,
+        OSModule::launchProcessFromScript, OSModule::isProcessRunningFromScript, OSModule::getRunningProcessesFromScript };
+    const var argument = "chataigne-nonexistent-process-for-test";
+    var retained;
+    {
+        OSModule module;
+        retained = module.getScriptObject();
+        JavascriptEngine javascript;
+        javascript.registerNativeObject("os", retained.getDynamicObject());
+        check(javascript.execute("var launch = os.launchCommand; launch('');").wasOk(),
+            "a detached OS command can be called from JavaScript safely");
+        const auto result = OSModule::isProcessRunningFromScript(var::NativeFunctionArgs(retained, &argument, 1));
+        check(result.isBool() && !(bool)result, "a live OS script receiver can query a process");
+    }
+
+    for (auto callback : callbacks)
+    {
+        check(callback(var::NativeFunctionArgs(var(), &argument, 1)).isVoid(),
+            "OS callbacks reject a missing receiver");
+        check(callback(var::NativeFunctionArgs(retained, &argument, 1)).isVoid(),
+            "OS callbacks reject a deleted receiver");
+    }
+}
+
+static void testSequenceDuringProjectClear()
+{
+    struct Listener : Sequence::AsyncListener
+    {
+        void newMessage(const Sequence::SequenceEvent& event) override
+        {
+            if (event.type == Sequence::SequenceEvent::PLAY_STATE_CHANGED) ++playStateEvents;
+        }
+        int playStateEvents = 0;
+    } listener;
+
+    ChataigneSequence sequence;
+    sequence.addAsyncSequenceListener(&listener);
+    auto row = std::make_unique<SequenceUI>(&sequence);
+    sequence.playTrigger->trigger();
+    check(sequence.isPlaying->boolValue() && listener.playStateEvents == 1, "the sequence row receives normal play events");
+    {
+        const ScopedValueSetter<bool> clearing(Engine::mainEngine->isClearing, true);
+        row.reset();
+        sequence.setBeingEdited(true);
+        sequence.clearItem();
+    }
+    pumpMessages(30);
+    check(!sequence.isPlaying->boolValue() && listener.playStateEvents == 1,
+        "clearing a playing sequence suppresses its transport UI event");
+    sequence.removeAsyncSequenceListener(&listener);
+}
+
+static void testLinkedCustomVariableRemoval()
+{
+    GenericControllableManager manager("Source variables");
+    GenericControllableManagerLinkedContainer mirrors("Exposed variables", &manager, true);
+    auto* first = new GenericControllableItem(new BoolParameter("First", "", false));
+    auto* second = new GenericControllableItem(new BoolParameter("Second", "", false));
+    manager.addItems({ first, second }, var(), false);
+    auto* firstSource = static_cast<Parameter*>(first->controllable);
+    auto* secondSource = static_cast<Parameter*>(second->controllable);
+    auto* firstMirror = mirrors.getParameterForSource(firstSource);
+    auto* secondMirror = mirrors.getParameterForSource(secondSource);
+    check(firstMirror != nullptr && secondMirror != nullptr, "bulk-added variables are exposed");
+    firstMirror->setNiceName("Renamed mirror");
+    firstMirror->setValue(true);
+    check(firstSource->boolValue(), "editing the exposed variable updates its source");
+
+    WeakReference<Parameter> firstRef(firstMirror), secondRef(secondMirror);
+    manager.removeItems({ first, second }, false);
+    check(firstRef.wasObjectDeleted() && secondRef.wasObjectDeleted(),
+        "bulk deletion removes all mirrors by source identity");
+}
+
+static void testTargetSelectionWithoutRoot()
+{
+    ControllableContainer root("Target root");
+    ControllableContainer destination("Destination");
+    root.addChildControllableContainer(&destination);
+    TargetParameter target("Container target", "", "", &root);
+    target.targetType = TargetParameter::CONTAINER;
+    const auto address = destination.getControlAddress(&root);
+
+    target.setRootContainer(nullptr, false, false);
+    target.setValue(address);
+    check(target.getTargetContainer() == nullptr && target.stringValue() == address,
+        "a rootless target keeps the saved address");
+    target.setRootContainer(&root, false, false);
+    target.setValueFromTarget(&destination, false, false);
+    check(target.getTargetContainer() == &destination, "choosing the saved address restores the target");
+}
+
+static void testRemoteOSCTriggerDelivery()
+{
+    struct Listener : Trigger::TriggerListener
+    {
+        void triggerTriggered(Trigger*) override
+        {
+            if (MessageManager::getInstance()->isThisTheMessageThread()) ++callsOnMessageThread;
+        }
+        int callsOnMessageThread = 0;
+    } listener;
+
+    DatagramSocket socket;
+    check(socket.bindToPort(0, "127.0.0.1"), "bind a loopback OSC socket");
+    OSCRemoteControl remote;
+    remote.enabled->setValue(true, true);
+    check(remote.receiver.connectToSocket(socket), "attach the remote control receiver");
+    OSCSender sender;
+    check(sender.connect("127.0.0.1", socket.getBoundPort()), "connect the OSC sender");
+    auto* trigger = Engine::mainEngine->addTrigger("OSC test trigger", "");
+    trigger->addTriggerListener(&listener);
+    const auto address = trigger->getControlAddress();
+    OSCBundle inner, outer;
+    inner.addElement(OSCMessage(address));
+    outer.addElement(inner);
+    check(sender.send(OSCMessage(address)) && sender.send(outer), "send a trigger and a nested OSC bundle");
+    for (int attempt = 0; attempt < 100 && listener.callsOnMessageThread < 2; ++attempt) pumpMessages(10);
+    trigger->removeTriggerListener(&listener);
+    Engine::mainEngine->removeControllable(trigger);
+    check(listener.callsOnMessageThread == 2, "OSC trigger feedback runs on the message thread");
+}
+
 static void testVideoSurfaceRetirement()
 {
     auto surface = CompositionRenderer::CompositionSurface::create(nullptr);
@@ -469,6 +594,11 @@ int main(int argc, char** argv)
             testParameterDeletion();
             testQueuedParameterDestruction();
             testReentrantContainerFeedback();
+            testOSScriptReceivers();
+            testSequenceDuringProjectClear();
+            testLinkedCustomVariableRemoval();
+            testTargetSelectionWithoutRoot();
+            testRemoteOSCTriggerDelivery();
             testRouterValuesCannotBeAddedManually();
             testDashboardMenuLifetime();
             testAudioModuleDestruction();
