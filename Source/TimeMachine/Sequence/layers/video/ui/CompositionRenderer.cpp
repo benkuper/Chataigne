@@ -767,9 +767,18 @@ void CompositionRenderer::updateActiveCues()
 				auto* chataigneLayer = dynamic_cast<ChataigneVideoLayer*>(video);
 				const float layerAlpha = chataigneLayer != nullptr ? chataigneLayer->alpha->floatValue() : 1.0f;
 				const uint64_t outputId = chataigneLayer != nullptr ? chataigneLayer->videoRouteId.load(std::memory_order_relaxed) : 0;
+
+				VideoPlayerEngine* currentEngine = video->moviePlayer.get();
+				VideoPlayerEngine* overlapEngine = video->overlapPlayer.get();
+				if (chataigneLayer != nullptr)
+				{
+					if (chataigneLayer->clipUsesModule(video->currentClip.get())) currentEngine = chataigneLayer->getModulePlayer();
+					if (chataigneLayer->clipUsesModule(video->overlapClip.get())) overlapEngine = chataigneLayer->getModuleOverlapPlayer();
+				}
+
 				// During an overlap the incoming clip sits above the outgoing clip.
-				addCue(seq, *video, video->overlapClip.get(), video->overlapPlayer.get(), layerAlpha, outputId);
-				addCue(seq, *video, video->currentClip.get(), video->moviePlayer.get(), layerAlpha, outputId);
+				addCue(seq, *video, video->overlapClip.get(), overlapEngine, layerAlpha, outputId);
+				addCue(seq, *video, video->currentClip.get(), currentEngine, layerAlpha, outputId);
 				if (video->probeNeedsPoster
 					&& video->pendingProbeClip != nullptr && !video->pendingProbeClip.wasObjectDeleted()
 					&& video->probePlayer != nullptr)

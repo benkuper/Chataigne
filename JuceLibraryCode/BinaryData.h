@@ -263,6 +263,15 @@ namespace BinaryData
     // Number of elements in the namedResourceList and originalFileNames arrays.
     const int namedResourceListSize = 84;
 
+    extern const char*   NDI_in_png;
+    const int            NDI_in_pngSize = 438;
+
+    extern const char*   OMT_in_png;
+    const int            OMT_in_pngSize = 483;
+
+    extern const char*   VDC_png;
+    const int            VDC_pngSize = 415;
+
     // Points to the start of a list of resource names.
     extern const char* namedResourceList[];
 

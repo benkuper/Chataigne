@@ -50,6 +50,9 @@
         <FILE id="E9Dt6s" name="MQTT Client.png" compile="0" resource="1" file="Resources/Modules/MQTT Client.png"/>
         <FILE id="NDIoo01" name="NDI out.png" compile="0" resource="1" file="Resources/Modules/NDI out.png"/>
         <FILE id="OMToo01" name="OMT out.png" compile="0" resource="1" file="Resources/Modules/OMT out.png"/>
+        <FILE id="NDIin001" name="NDI in.png" compile="0" resource="1" file="Resources/Modules/NDI in.png"/>
+        <FILE id="OMTin001" name="OMT in.png" compile="0" resource="1" file="Resources/Modules/OMT in.png"/>
+        <FILE id="VDCpng01" name="VDC.png" compile="0" resource="1" file="Resources/Modules/VDC.png"/>
         <FILE id="i5QUZ4" name="OS.png" compile="0" resource="1" file="Resources/Modules/OS.png"/>
         <FILE id="CBoeF1" name="OSC.png" compile="0" resource="1" file="Resources/Modules/OSC.png"/>
         <FILE id="mQRViU" name="OSCQuery.png" compile="0" resource="1" file="Resources/Modules/OSCQuery.png"/>
@@ -1680,6 +1683,26 @@
                 file="Source/Module/modules/video/OMTOutModule.cpp"/>
           <FILE id="NetVideo3" name="OMTOutModule.h" compile="0" resource="0"
                 file="Source/Module/modules/video/OMTOutModule.h"/>
+          <FILE id="VInp0000" name="VideoInputModule.h" compile="0" resource="0"
+                file="Source/Module/modules/video/VideoInputModule.h"/>
+          <FILE id="VInp0001" name="VideoInputModule.cpp" compile="0" resource="0"
+                file="Source/Module/modules/video/VideoInputModule.cpp"/>
+          <FILE id="VInp0002" name="VideoInputPlayerEngine.h" compile="0" resource="0"
+                file="Source/Module/modules/video/VideoInputPlayerEngine.h"/>
+          <FILE id="VInp0003" name="VideoInputPlayerEngine.cpp" compile="0" resource="0"
+                file="Source/Module/modules/video/VideoInputPlayerEngine.cpp"/>
+          <FILE id="VInp0004" name="NDIInputModule.h" compile="0" resource="0"
+                file="Source/Module/modules/video/NDIInputModule.h"/>
+          <FILE id="VInp0005" name="NDIInputModule.cpp" compile="0" resource="0"
+                file="Source/Module/modules/video/NDIInputModule.cpp"/>
+          <FILE id="VInp0006" name="OMTInputModule.h" compile="0" resource="0"
+                file="Source/Module/modules/video/OMTInputModule.h"/>
+          <FILE id="VInp0007" name="OMTInputModule.cpp" compile="0" resource="0"
+                file="Source/Module/modules/video/OMTInputModule.cpp"/>
+          <FILE id="VInp0008" name="VDCModule.h" compile="0" resource="0"
+                file="Source/Module/modules/video/VDCModule.h"/>
+          <FILE id="VInp0009" name="VDCModule.cpp" compile="0" resource="0"
+                file="Source/Module/modules/video/VDCModule.cpp"/>
           <FILE id="NetVideo4" name="VideoNetworkRuntime.h" compile="0" resource="0"
                 file="Source/Module/modules/video/VideoNetworkRuntime.h"/>
         </GROUP>
@@ -1917,7 +1940,7 @@
     </GROUP>
   </MAINGROUP>
   <EXPORTFORMATS>
-    <VS2022 targetFolder="Builds/VisualStudio2022" extraDefs="USE_KINECT=1&#10;USE_ABLETONLINK=1&#10;LINK_PLATFORM_WINDOWS=1&#10;BLE_SUPPORT=0&#10;JOYCON2_BLE_SUPPORT=1"
+    <VS2022 targetFolder="Builds/VisualStudio2022" extraDefs="USE_KINECT=1&#10;USE_ABLETONLINK=1&#10;LINK_PLATFORM_WINDOWS=1&#10;BLE_SUPPORT=0&#10;JOYCON2_BLE_SUPPORT=1&#10;JUCE_USE_CAMERA=1"
             extraLinkerFlags="/HEAP:0x200000,0x10000" externalLibraries="hid.lib&#10;Kinect20.lib&#10;Servus.lib&#10;dnssd.lib&#10;SDL2.lib&#10;iphlpapi.lib&#10;hid.lib&#10;hidapi_static.lib&#10;mosquitto.lib&#10;mosquittopp.lib&#10;simpleble.lib&#10;libmpv.lib"
             smallIcon="nVz6Li" bigIcon="nVz6Li" extraCompilerFlags="/bigobj">
       <CONFIGURATIONS>
@@ -2038,7 +2061,7 @@
         <MODULEPATH id="juce_video" path="JUCE/modules"/>
       </MODULEPATHS>
     </LINUX_MAKE>
-    <VS2022 targetFolder="Builds/VisualStudio2022_CI" extraDefs="USE_KINECT=1&#10;USE_ABLETONLINK=1&#10;LINK_PLATFORM_WINDOWS=1&#10;BLE_SUPPORT=0&#10;JOYCON2_BLE_SUPPORT=1"
+    <VS2022 targetFolder="Builds/VisualStudio2022_CI" extraDefs="USE_KINECT=1&#10;USE_ABLETONLINK=1&#10;LINK_PLATFORM_WINDOWS=1&#10;BLE_SUPPORT=0&#10;JOYCON2_BLE_SUPPORT=1&#10;JUCE_USE_CAMERA=1"
             extraCompilerFlags="/Zm1000 /bigobj" extraLinkerFlags="/HEAP:0x400000,0x10000"
             externalLibraries="hid.lib&#10;Kinect20.lib&#10;Servus.lib&#10;dnssd.lib&#10;SDL2.lib&#10;iphlpapi.lib&#10;hid.lib&#10;hidapi_static.lib&#10;mosquitto.lib&#10;mosquittopp.lib&#10;simpleble.lib&#10;libmpv.lib"
             smallIcon="nVz6Li" bigIcon="nVz6Li">

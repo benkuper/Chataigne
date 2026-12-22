@@ -52,6 +52,15 @@ namespace VideoNetworkRuntime
         CHATAIGNE_NDI_FUNCTION(send_send_video_v2)
         CHATAIGNE_NDI_FUNCTION(send_send_video_async_v2)
         CHATAIGNE_NDI_FUNCTION(send_send_audio_v2)
+        CHATAIGNE_NDI_FUNCTION(find_create_v2)
+        CHATAIGNE_NDI_FUNCTION(find_wait_for_sources)
+        CHATAIGNE_NDI_FUNCTION(find_get_current_sources)
+        CHATAIGNE_NDI_FUNCTION(find_destroy)
+        CHATAIGNE_NDI_FUNCTION(recv_create_v3)
+        CHATAIGNE_NDI_FUNCTION(recv_destroy)
+        CHATAIGNE_NDI_FUNCTION(recv_connect)
+        CHATAIGNE_NDI_FUNCTION(recv_capture_v2)
+        CHATAIGNE_NDI_FUNCTION(recv_free_video_v2)
 #undef CHATAIGNE_NDI_FUNCTION
 
         bool load()
@@ -92,6 +101,15 @@ namespace VideoNetworkRuntime
             CHATAIGNE_NDI_LOAD(send_destroy)
             CHATAIGNE_NDI_LOAD(send_get_no_connections)
             CHATAIGNE_NDI_LOAD(send_send_video_v2)
+            CHATAIGNE_NDI_LOAD(find_create_v2)
+            CHATAIGNE_NDI_LOAD(find_wait_for_sources)
+            CHATAIGNE_NDI_LOAD(find_get_current_sources)
+            CHATAIGNE_NDI_LOAD(find_destroy)
+            CHATAIGNE_NDI_LOAD(recv_create_v3)
+            CHATAIGNE_NDI_LOAD(recv_destroy)
+            CHATAIGNE_NDI_LOAD(recv_connect)
+            CHATAIGNE_NDI_LOAD(recv_capture_v2)
+            CHATAIGNE_NDI_LOAD(recv_free_video_v2)
             // Optional on older runtimes ; fall back to synchronous send.
             send_send_video_async_v2 = reinterpret_cast<decltype(send_send_video_async_v2)>(
                 library.getFunction("NDIlib_send_send_video_async_v2"));
@@ -120,6 +138,10 @@ namespace VideoNetworkRuntime
         CHATAIGNE_OMT_FUNCTION(send_destroy)
         CHATAIGNE_OMT_FUNCTION(send_setsenderinformation)
         CHATAIGNE_OMT_FUNCTION(send)
+        CHATAIGNE_OMT_FUNCTION(discovery_getaddresses)
+        CHATAIGNE_OMT_FUNCTION(receive_create)
+        CHATAIGNE_OMT_FUNCTION(receive)
+        CHATAIGNE_OMT_FUNCTION(receive_destroy)
 #undef CHATAIGNE_OMT_FUNCTION
 
         bool load()
@@ -160,6 +182,10 @@ namespace VideoNetworkRuntime
             CHATAIGNE_OMT_LOAD(send_destroy)
             CHATAIGNE_OMT_LOAD(send_setsenderinformation)
             CHATAIGNE_OMT_LOAD(send)
+            CHATAIGNE_OMT_LOAD(discovery_getaddresses)
+            CHATAIGNE_OMT_LOAD(receive_create)
+            CHATAIGNE_OMT_LOAD(receive)
+            CHATAIGNE_OMT_LOAD(receive_destroy)
 #undef CHATAIGNE_OMT_LOAD
             ready = true;
             return true;

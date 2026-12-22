@@ -15,7 +15,52 @@
 
 class ChataigneSequence;
 class ChataigneVideoLayer;
+class VideoInputModule;
 namespace CompositionRenderer { class SharedTextureOutput; }
+
+class ChataigneVideoLayerClip :
+	public VideoLayerClip
+{
+public:
+	ChataigneVideoLayerClip();
+	~ChataigneVideoLayerClip() override = default;
+
+	// Optional live video input module instead of a file on disk
+	TargetParameter* sourceModule = nullptr;
+
+	void onContainerParameterChangedInternal(Parameter* p) override;
+
+	DECLARE_TYPE("VideoClip");
+};
+
+class ChataigneVideoLayerClipManagerUI :
+	public VideoLayerClipManagerUI
+{
+public:
+	ChataigneVideoLayerClipManagerUI(VideoLayerTimeline* timeline, VideoLayerClipManager* manager);
+
+	void showMenuAndAddItem(bool isFromAddButton, juce::Point<int> mouseDownPos) override;
+	void addMenuExtraItems(juce::PopupMenu& p, int startIndex) override;
+	void handleMenuExtraItemsResult(int result, int startIndex) override;
+
+	bool isInterestedInDragSource(const juce::DragAndDropTarget::SourceDetails& dragSourceDetails) override;
+	void itemDragEnter(const juce::DragAndDropTarget::SourceDetails& dragSourceDetails) override;
+	void itemDragMove(const juce::DragAndDropTarget::SourceDetails& dragSourceDetails) override;
+	void itemDragExit(const juce::DragAndDropTarget::SourceDetails& dragSourceDetails) override;
+	void itemDropped(const juce::DragAndDropTarget::SourceDetails& dragSourceDetails) override;
+
+	VideoLayerClip* addModuleClip(VideoInputModule* module, float x);
+
+private:
+	juce::Point<int> menuAddPos;
+};
+
+class ChataigneVideoLayerTimeline :
+	public VideoLayerTimeline
+{
+public:
+	ChataigneVideoLayerTimeline(VideoLayer* layer);
+};
 
 class ChataigneVideoLayerListener
 {
@@ -75,6 +120,11 @@ public:
 	VideoLayerClip* createVideoClip() override;
 	void generateClipThumbnails(VideoLayerClip* clip) override;
 
+	// Live video-input module clips (NDI in / OMT in / VDC)
+	bool clipUsesModule(const VideoLayerClip* clip) const;
+	VideoPlayerEngine* getModulePlayer() { return modulePlayer.get(); }
+	VideoPlayerEngine* getModuleOverlapPlayer() { return moduleOverlapPlayer.get(); }
+
 	virtual SequenceLayerPanel* getPanel() override;
 	virtual SequenceLayerTimeline* getTimelineUI() override;
 
@@ -89,6 +139,13 @@ public:
 private:
 	void releasePlayer(std::unique_ptr<VideoPlayerEngine>&);
 	void releasePlayersIfEmpty();
+
+	void syncModulePlayback();
+	void unloadModulePlayers();
+	std::unique_ptr<VideoPlayerEngine> modulePlayer;
+	std::unique_ptr<VideoPlayerEngine> moduleOverlapPlayer;
+	WeakReference<VideoLayerClip> loadedModuleClip;
+	WeakReference<VideoLayerClip> loadedModuleOverlapClip;
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChataigneVideoLayer)
 };
