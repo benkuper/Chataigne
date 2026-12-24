@@ -10,6 +10,8 @@
 
 using namespace juce;
 
+static void ndiLog(const String& msg);
+
 NDIInputModule::NDIInputModule() :
 	VideoInputModule("NDI in"),
 	Thread("NDI in receiver")
@@ -70,6 +72,7 @@ void NDIInputModule::updateConfigFromParams()
 		configSource = selectedSource != nullptr ? selectedSource->getValueData().toString() : String();
 		configDirty = true;
 	}
+	ndiLog("configSource=" + configSource);
 	stateSignal.notify_one();
 }
 
@@ -126,7 +129,7 @@ void NDIInputModule::run()
 		{
 			const std::lock_guard<std::mutex> guard(stateLock);
 			wantEnabled = configEnabled;
-			wantSource = configSource;
+			wantSource = selectedSource->getValueData().toString();
 		}
 
 		const double now = Time::getMillisecondCounterHiRes();

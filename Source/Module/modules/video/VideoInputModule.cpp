@@ -51,14 +51,14 @@ void VideoInputModule::updateSourceOptions(const StringArray& names)
 	lastBuiltSources = names;
 
 	const String previous = selectedSource->getValueData().toString();
-	selectedSource->clearOptions();
 
+	// Do NOT clearOptions(): that resets the stored key to "" and loses the user's
+	// manual selection on every discovery refresh. Only add newly visible sources.
 	for (const auto& n : names)
-		if (n.isNotEmpty()) selectedSource->addOption(n, n);
+		if (n.isNotEmpty()) selectedSource->addOption(n, n, false);
 
-	if (previous.isNotEmpty() && names.contains(previous))
-		selectedSource->setValueWithData(previous);
-	else if (!names.isEmpty())
+	// Auto-select the first source only when nothing is selected yet.
+	if (previous.isEmpty() && !names.isEmpty())
 		selectedSource->setValueWithData(names[0]);
 }
 

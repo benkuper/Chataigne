@@ -10,6 +10,12 @@
 
 using namespace juce;
 
+static void omtLog(const String& msg)
+{
+	File f = File::getSpecialLocation(File::tempDirectory).getChildFile("chataigne_omt_in.log");
+	f.appendText(String(Time::getMillisecondCounterHiRes()) + " " + msg + "\n");
+}
+
 OMTInputModule::OMTInputModule() :
 	VideoInputModule("OMT in"),
 	Thread("OMT in receiver")
@@ -76,22 +82,20 @@ void OMTInputModule::updateConfigFromParams()
 void OMTInputModule::handleAsyncUpdate()
 {
 	VideoInputModule::handleAsyncUpdate();
-
-	if (selectedSource != nullptr && selectedSource->stringValue().trim().isEmpty())
-	{
-		StringArray list = getAvailableSources();
-		if (!list.isEmpty()) selectedSource->setValue(list[0]);
-	}
+	updateSourceOptions(getAvailableSources());
 }
 
 void OMTInputModule::run()
 {
 	auto& rt = VideoNetworkRuntime::OMT::get();
+	omtLog("run: loading runtime");
 	if (!rt.load())
 	{
 		reportReceiverError("OMT runtime not found (Windows 10+ required)");
+		omtLog("runtime load failed");
 		return;
 	}
+	omtLog("runtime loaded");
 
 	omt_receive_t* receiver = nullptr;
 	String connectedAddress;
@@ -104,7 +108,7 @@ void OMTInputModule::run()
 		{
 			const std::lock_guard<std::mutex> guard(stateLock);
 			wantEnabled = configEnabled;
-			wantSource = configSource;
+			wantSource = selectedSource->getValueData().toString();
 		}
 
 		const double now = Time::getMillisecondCounterHiRes();
@@ -113,6 +117,7 @@ void OMTInputModule::run()
 			lastDiscoveryPoll = now;
 			int count = 0;
 			char** addresses = rt.discovery_getaddresses(&count);
+			omtLog("discovery count=" + String(count));
 			StringArray names;
 			for (int i = 0; i < count; ++i)
 				if (addresses[i] != nullptr) names.add(String::fromUTF8(addresses[i]));
