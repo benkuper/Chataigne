@@ -48,7 +48,11 @@ void MappingOutputManager::setOutParams(Array<Parameter *> params, int multiplex
 {
 	outParams.ensureStorageAllocated(multiplexIndex + 1);
 	outParams.set(multiplexIndex, Array<WeakReference<Parameter>>(params.getRawDataPointer(), params.size()));
-	if(outParams.size() > 0) for (auto &o : items) o->setOutParams(outParams[multiplexIndex], multiplexIndex); //better than this ? should handle all ?
+	for (auto& o : items) o->setOutParams(outParams[multiplexIndex], multiplexIndex);
+
+	// Updating a command can synchronously ask us to refresh every output.
+	if (multiplexIndex == 0)
+		for (auto& o : items) o->updateCommandOutParams();
 
 	prevMergedValue.ensureStorageAllocated(multiplexIndex+1);
 	prevMergedValue.set(multiplexIndex, getMergedOutValue(multiplexIndex));
@@ -104,6 +108,7 @@ void MappingOutputManager::addItemInternal(MappingOutput * o, var)
 	if (outParams.size() > 0)
 	{
 		for (int i = 0; i < outParams.size(); i++) o->setOutParams(outParams[i], i);
+		o->updateCommandOutParams();
 	}
 
 	//for (int i = 0; i < getMultiplexCount(); i++) updateOutputValue(o, i);

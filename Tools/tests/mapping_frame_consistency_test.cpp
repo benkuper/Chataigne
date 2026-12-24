@@ -92,6 +92,47 @@ static OSCCommand* makeOSCCommand(RecordingOSC& sender, bool custom)
     return command;
 }
 
+static void retargetMappingWithMultipleOutputs()
+{
+    ControllableContainer values("Mapping test values");
+    auto* number = values.addFloatParameter("Number", "", 0);
+    auto* color = values.addColorParameter("Color", "", Colours::black);
+    auto* destination = values.addFloatParameter("Destination", "", 0, 0, 1);
+    RecordingOSC sender;
+    TestMapping mapping;
+    auto* input = new StandardMappingInput();
+    mapping.im.addItem(input, var(), false);
+    input->inputTarget->setRootContainer(&values);
+    input->inputTarget->setValueFromTarget(number);
+
+    auto* genericOutput = mapping.om.addItem(nullptr, var(), false);
+    auto* generic = new GenericControllableCommand(nullptr, CommandContext::MAPPING, var());
+    genericOutput->command.reset(generic);
+    generic->addCommandListener(genericOutput);
+    generic->target->setRootContainer(&values);
+    generic->target->setValueFromTarget(destination);
+    check(generic->value != nullptr, "the generic command starts with a Value parameter to rebuild");
+
+    auto* oscOutput = mapping.om.addItem(nullptr, var(), false);
+    auto* osc = makeOSCCommand(sender, true);
+    oscOutput->command.reset(osc);
+    oscOutput->updateCommandOutParams();
+    WeakReference<Parameter> oldOutput = oscOutput->outParams[0][0];
+    check(oldOutput != nullptr && osc->inputNames.size() == 1, "both outputs start with a scalar mapping input");
+
+    input->inputTarget->setValueFromTarget(color);
+    check(oldOutput.wasObjectDeleted(), "retargeting replaces the old output parameter");
+    check(osc->inputNames.size() == color->getValuesNames().size() && osc->inputNames == generic->inputNames,
+        "both commands use the new color component names");
+    check(generic->componentOperator->getAllKeys() == osc->inputNames,
+        "the generic command rebuilds its source component choices");
+
+    sender.frames.clear();
+    color->setColor(Colours::red);
+    check(destination->floatValue() == 1.0f && sender.frames == std::vector<int>{ 1 },
+        "both commands receive new values after retargeting");
+}
+
 static MathFilter* addMath(Mapping& mapping, MathFilter::Operation operation, double value = 0)
 {
     auto* filter = new MathFilter(var(), nullptr);
@@ -286,6 +327,7 @@ int main()
     LookAndFeel::setDefaultLookAndFeel(&theme);
     try
     {
+        retargetMappingWithMultipleOutputs();
         integerConversion();
         for (bool sendInput : { false, true })
             for (bool sendOutput : { false, true })

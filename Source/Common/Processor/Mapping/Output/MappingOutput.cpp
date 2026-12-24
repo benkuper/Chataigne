@@ -30,21 +30,19 @@ void MappingOutput::setOutParams(Array<WeakReference<Parameter>> mOutParams, int
 {
 	outParams.ensureStorageAllocated(multiplexIndex + 1);
 	outParams.set(multiplexIndex, mOutParams);
-	
-	if(multiplexIndex == 0) updateCommandOutParams();
 }
 
 void MappingOutput::updateCommandOutParams()
 {
-	if (command != nullptr)
-	{
-		command->setInputNamesFromParams(outParams[0]);
+	if (command == nullptr) return;
 
-		if (outParams[0].size() > 0)
-		{
-			if(outParams[0][0] != nullptr) command->setMappingValueType(outParams[0][0]->type);
-		}
-	}
+	const auto params = outParams[0];
+	// Keep the current link names and indices while the mapping replaces its parameters.
+	for (const auto& param : params)
+		if (param == nullptr) return;
+
+	command->setInputNamesFromParams(params);
+	if (auto* first = params[0].get()) command->setMappingValueType(first->type);
 }
 
 void MappingOutput::setCommand(CommandDefinition * cd)
