@@ -68,7 +68,7 @@ ChataigneVideoLayerClip::ChataigneVideoLayerClip()
 	sourceModule->defaultContainerTypeCheckFunc = &isVideoInputContainer;
 	sourceModule->typesFilter.add("NDI in");
 	sourceModule->typesFilter.add("OMT in");
-	sourceModule->typesFilter.add("VDC");
+	sourceModule->typesFilter.add("Video Device");
 }
 
 void ChataigneVideoLayerClip::onContainerParameterChangedInternal(Parameter* p)

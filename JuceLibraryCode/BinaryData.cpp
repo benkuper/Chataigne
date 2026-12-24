@@ -6088,7 +6088,7 @@ static const unsigned char temp_binary_data_85[] =
 
 const char* OMT_in_png = (const char*) temp_binary_data_85;
 
-//================== VDC.png ==================
+//================== Video Device.png ==================
 static const unsigned char temp_binary_data_86[] =
 {
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 32,
@@ -6114,7 +6114,7 @@ static const unsigned char temp_binary_data_86[] =
     106, 21, 204, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 };
 
-const char* VDC_png = (const char*) temp_binary_data_86;
+const char* Video_Device_png = (const char*) temp_binary_data_86;
 
 
 const char* getNamedResource (const char* resourceNameUTF8, int& numBytes)
@@ -6213,7 +6213,7 @@ const char* getNamedResource (const char* resourceNameUTF8, int& numBytes)
         case 0x3b47344c:  numBytes = 3363; return tray_icon_png;
         case 0xca9b907b:  numBytes = 438; return NDI_in_png;
         case 0x6bf9d638:  numBytes = 483; return OMT_in_png;
-        case 0x3d3e7a3f:  numBytes = 415; return VDC_png;
+        case 0x329f3b44:  numBytes = 415; return Video_Device_png;
         default: break;
     }
 
@@ -6400,7 +6400,7 @@ const char* originalFilenames[] =
     "tray_icon.png",
     "NDI in.png",
     "OMT in.png",
-    "VDC.png"
+    "Video Device.png"
 };
 
 const char* getNamedResourceOriginalFilename (const char* resourceNameUTF8);

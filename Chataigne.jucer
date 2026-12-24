@@ -52,7 +52,7 @@
         <FILE id="OMToo01" name="OMT out.png" compile="0" resource="1" file="Resources/Modules/OMT out.png"/>
         <FILE id="NDIin001" name="NDI in.png" compile="0" resource="1" file="Resources/Modules/NDI in.png"/>
         <FILE id="OMTin001" name="OMT in.png" compile="0" resource="1" file="Resources/Modules/OMT in.png"/>
-        <FILE id="VDCpng01" name="VDC.png" compile="0" resource="1" file="Resources/Modules/VDC.png"/>
+        <FILE id="VDCpng01" name="Video Device.png" compile="0" resource="1" file="Resources/Modules/Video Device.png"/>
         <FILE id="i5QUZ4" name="OS.png" compile="0" resource="1" file="Resources/Modules/OS.png"/>
         <FILE id="CBoeF1" name="OSC.png" compile="0" resource="1" file="Resources/Modules/OSC.png"/>
         <FILE id="mQRViU" name="OSCQuery.png" compile="0" resource="1" file="Resources/Modules/OSCQuery.png"/>

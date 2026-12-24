@@ -11,7 +11,7 @@
 using namespace juce;
 
 VDCModule::VDCModule() :
-	VideoInputModule("VDC")
+	VideoInputModule("Video Device")
 {
 	refreshSources();
 	startTimerHz(1);
@@ -59,7 +59,7 @@ void VDCModule::handleAsyncUpdate()
 
 void VDCModule::timerCallback()
 {
-	stopTimer();
+	const bool wantsDevice = enabled->boolValue() && selectedSource->getValueData().toString().isNotEmpty();
 
 	if (rescanRequested)
 	{
@@ -73,6 +73,11 @@ void VDCModule::timerCallback()
 	}
 
 	openSelectedDevice();
+
+	// DirectShow often fails the very first open of a camera. Keep a retry
+	// timer while a wanted device is not open yet, instead of leaving the
+	// module in a dead "could not open" state until a manual toggle.
+	if (wantsDevice && camera == nullptr) startTimer(1000);
 }
 
 void VDCModule::openSelectedDevice()

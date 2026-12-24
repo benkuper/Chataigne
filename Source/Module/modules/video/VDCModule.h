@@ -24,7 +24,7 @@ public:
 	~VDCModule() override;
 
 	static Module* create() { return new VDCModule(); }
-	String getTypeString() const override { return "VDC"; }
+	String getTypeString() const override { return "Video Device"; }
 
 	juce::StringArray getAvailableSources() const override;
 	void refreshSources() override;

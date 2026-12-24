@@ -269,8 +269,8 @@ namespace BinaryData
     extern const char*   OMT_in_png;
     const int            OMT_in_pngSize = 483;
 
-    extern const char*   VDC_png;
-    const int            VDC_pngSize = 415;
+    extern const char*   Video_Device_png;
+    const int            Video_Device_pngSize = 415;
 
     // Points to the start of a list of resource names.
     extern const char* namedResourceList[];

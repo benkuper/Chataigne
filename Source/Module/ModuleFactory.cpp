@@ -47,7 +47,7 @@ ModuleFactory::ModuleFactory() {
 	defs.add(new ModuleDefinition("Video", "OMT out", &OMTOutModule::create));
 	defs.add(new ModuleDefinition("Video", "NDI in", &NDIInputModule::create));
 	defs.add(new ModuleDefinition("Video", "OMT in", &OMTInputModule::create));
-	defs.add(new ModuleDefinition("Video", "VDC", &VDCModule::create));
+	defs.add(new ModuleDefinition("Video", "Video Device", &VDCModule::create));
 
 	defs.add(new ModuleDefinition("Hardware", "DMX Fixtures", &DMXFixturesModule::create));
 	defs.add(new ModuleDefinition("Hardware", "Wiimote", &WiimoteModule::create));
