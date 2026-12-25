@@ -147,7 +147,9 @@
 #include "modules/video/VideoInputPlayerEngine.h"
 #include "modules/video/NDIInputModule.h"
 #include "modules/video/OMTInputModule.h"
+#if defined(JUCE_USE_CAMERA) && JUCE_USE_CAMERA
 #include "modules/video/VDCModule.h"
+#endif
 
 #include "modules/abletonlink/AbletonLinkModule.h"
 

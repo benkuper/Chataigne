@@ -29,7 +29,9 @@
 #include "modules/video/VideoInputPlayerEngine.cpp"
 #include "modules/video/NDIInputModule.cpp"
 #include "modules/video/OMTInputModule.cpp"
+#if defined(JUCE_USE_CAMERA) && JUCE_USE_CAMERA
 #include "modules/video/VDCModule.cpp"
+#endif
 
 #include "modules/generic/ChataigneGenericModule.cpp"
 #include "modules/generic/commands/ChataigneLogCommand.cpp"
