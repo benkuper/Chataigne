@@ -74,10 +74,12 @@ GenericOSCQueryModule::GenericOSCQueryModule(const String& name, int defaultRemo
 
 GenericOSCQueryModule::~GenericOSCQueryModule()
 {
+	stopTimer();
 	if (Engine::mainEngine != nullptr) Engine::mainEngine->removeEngineListener(this);
 
 	if (wsClient != nullptr) wsClient->stop();
 	stopThread(2000);
+	masterReference.clear();
 	valuesCC.clear();
 }
 
@@ -624,13 +626,18 @@ void GenericOSCQueryModule::requestStructure()
 		{
 			//if (logIncomingData->boolValue()) NLOG(niceName, "Received structure :\n" << JSON::toString(data));
 
-			MessageManager::callAsync([this, data]()
+			MessageManager::callAsync([weakThis = WeakReference<GenericOSCQueryModule>(this), data]()
 				{
-					updateTreeFromData(data);
+					if (auto* module = weakThis.get())
+						module->updateTreeFromData(data);
 
-					Array<var> args;
-					args.add(data);
-					scriptManager->callFunctionOnAllItems(dataStructureEventId, args); });
+					if (auto* module = weakThis.get())
+					{
+						Array<var> args;
+						args.add(data);
+						module->scriptManager->callFunctionOnAllItems(module->dataStructureEventId, args);
+					}
+				});
 		}
 	}
 	else

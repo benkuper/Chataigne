@@ -129,4 +129,6 @@ public:
 	static GenericOSCQueryModule* create() { return new GenericOSCQueryModule(); }
 	virtual String getDefaultTypeString() const override { return "OSCQuery"; }
 
+private:
+	JUCE_DECLARE_WEAK_REFERENCEABLE(GenericOSCQueryModule)
 };

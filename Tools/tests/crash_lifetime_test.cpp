@@ -130,6 +130,51 @@ static void testTargetSelectionWithoutRoot()
     check(target.getTargetContainer() == &destination, "choosing the saved address restores the target");
 }
 
+static void testOSCQueryStructureDelivery()
+{
+    struct TestModule : GenericOSCQueryModule
+    {
+        TestModule(int port, int& updates) : GenericOSCQueryModule("OSCQuery test", port), updates(updates) {}
+
+        void updateTreeFromData(var data) override
+        {
+            if (data.getProperty("FULL_PATH", var()).toString() == "/") ++updates;
+        }
+
+        int& updates;
+    };
+
+    for (bool removeBeforeDelivery : { false, true })
+    {
+        StreamingSocket listener;
+        check(listener.createListener(0, "127.0.0.1"), "bind a loopback OSCQuery server");
+        const auto port = listener.getBoundPort();
+        int updates = 0;
+        bool responseSent = false;
+        auto module = std::make_unique<TestModule>(port, updates);
+        std::thread server([&]
+        {
+            if (listener.waitUntilReady(true, 3000) != 1) return;
+            std::unique_ptr<StreamingSocket> client(listener.waitForNextConnection());
+            if (client == nullptr || client->waitUntilReady(true, 3000) != 1) return;
+            char request[4096];
+            if (client->read(request, sizeof(request), false) <= 0) return;
+            const String body = R"({"FULL_PATH":"/"})";
+            const auto response = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: "
+                + String(body.getNumBytesAsUTF8()) + "\r\n\r\n" + body;
+            const auto responseSize = static_cast<int>(response.getNumBytesAsUTF8());
+            responseSent = client->write(response.toRawUTF8(), responseSize) == responseSize;
+        });
+        module->requestStructure();
+        server.join();
+        check(responseSent, "the loopback server sends the OSCQuery structure");
+        check(updates == 0, "OSCQuery queues structure updates for message dispatch");
+        if (removeBeforeDelivery) module.reset();
+        pumpMessages(30);
+        check(updates == (removeBeforeDelivery ? 0 : 1), "only a live OSCQuery module receives the queued structure");
+    }
+}
+
 static void testRemoteOSCTriggerDelivery()
 {
     struct Listener : Trigger::TriggerListener
@@ -599,6 +644,7 @@ int main(int argc, char** argv)
             testLinkedCustomVariableRemoval();
             testTargetSelectionWithoutRoot();
             testRemoteOSCTriggerDelivery();
+            testOSCQueryStructureDelivery();
             testRouterValuesCannotBeAddedManually();
             testDashboardMenuLifetime();
             testAudioModuleDestruction();
