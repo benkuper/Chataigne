@@ -12,6 +12,17 @@
 #include "Module/modules/video/NDIOutModule.h"
 #include "Module/modules/video/OMTOutModule.h"
 #include "Module/modules/video/VideoMonitorOutModule.h"
+#include "Module/modules/video/VideoInputModule.h"
+#include "Module/modules/video/VideoInputPlayerEngine.h"
+#include "juce_organicui/manager/ui/BaseItemMinimalUI.h"
+
+namespace
+{
+	bool isVideoInputContainer(ControllableContainer* cc)
+	{
+		return dynamic_cast<VideoInputModule*>(cc) != nullptr;
+	}
+}
 
 namespace
 {
@@ -47,10 +58,124 @@ namespace
 	}
 }
 
+ChataigneVideoLayerClip::ChataigneVideoLayerClip()
+{
+	sourceModule = addTargetParameter("Input Module",
+		"Optional live video input module (NDI in, OMT in, VDC) to play in this block instead of a file",
+		ModuleManager::getInstance());
+	sourceModule->targetType = TargetParameter::CONTAINER;
+	sourceModule->maxDefaultSearchLevel = 3;
+	sourceModule->defaultContainerTypeCheckFunc = &isVideoInputContainer;
+	sourceModule->typesFilter.add("NDI in");
+	sourceModule->typesFilter.add("OMT in");
+	sourceModule->typesFilter.add("Video Device");
+}
+
+void ChataigneVideoLayerClip::onContainerParameterChangedInternal(Parameter* p)
+{
+	VideoLayerClip::onContainerParameterChangedInternal(p);
+	if (p == sourceModule) clipListeners.call(&ClipListener::clipSourceLoaded, this);
+}
+
+ChataigneVideoLayerClipManagerUI::ChataigneVideoLayerClipManagerUI(VideoLayerTimeline* timeline, VideoLayerClipManager* manager) :
+	VideoLayerClipManagerUI(timeline, manager)
+{
+}
+
+void ChataigneVideoLayerClipManagerUI::showMenuAndAddItem(bool isFromAddButton, juce::Point<int> mouseDownPos)
+{
+	menuAddPos = mouseDownPos;
+	VideoLayerClipManagerUI::showMenuAndAddItem(isFromAddButton, mouseDownPos);
+}
+
+void ChataigneVideoLayerClipManagerUI::addMenuExtraItems(juce::PopupMenu& p, int startIndex)
+{
+	juce::PopupMenu sub;
+	int id = startIndex;
+	if (ModuleManager::getInstanceWithoutCreating() != nullptr)
+		for (auto* m : ModuleManager::getInstance()->items)
+			if (dynamic_cast<VideoInputModule*>(m) != nullptr)
+				sub.addItem(id++, m->niceName);
+
+	if (id == startIndex) sub.addItem(startIndex, "No video input modules", false, false);
+	p.addSubMenu("Video Input", sub);
+}
+
+void ChataigneVideoLayerClipManagerUI::handleMenuExtraItemsResult(int result, int startIndex)
+{
+	const int wanted = result - startIndex;
+	if (wanted < 0 || ModuleManager::getInstanceWithoutCreating() == nullptr) return;
+
+	int index = 0;
+	for (auto* m : ModuleManager::getInstance()->items)
+		if (auto* in = dynamic_cast<VideoInputModule*>(m))
+			if (index++ == wanted) { addModuleClip(in, menuAddPos.x); return; }
+}
+
+VideoLayerClip* ChataigneVideoLayerClipManagerUI::addModuleClip(VideoInputModule* module, float x)
+{
+	if (module == nullptr) return nullptr;
+	const float time = timeline->getTimeForX(x);
+	auto* clip = dynamic_cast<ChataigneVideoLayerClip*>(manager->addBlockAt(time));
+	if (clip == nullptr) return nullptr;
+
+	clip->setCoreLength(10.0f, false, false);
+	clip->sourceModule->setValueFromTarget(module);
+	clip->setNiceName(module->niceName);
+	return clip;
+}
+
+bool ChataigneVideoLayerClipManagerUI::isInterestedInDragSource(const juce::DragAndDropTarget::SourceDetails& d)
+{
+	auto* sui = dynamic_cast<BaseItemMinimalUI<Module>*>(d.sourceComponent.get());
+	return sui != nullptr && dynamic_cast<VideoInputModule*>(sui->item) != nullptr;
+}
+
+void ChataigneVideoLayerClipManagerUI::itemDragEnter(const juce::DragAndDropTarget::SourceDetails&)
+{
+	fileDropMode = true;
+	repaint();
+}
+
+void ChataigneVideoLayerClipManagerUI::itemDragMove(const juce::DragAndDropTarget::SourceDetails&)
+{
+	fileDropMode = true;
+	repaint();
+}
+
+void ChataigneVideoLayerClipManagerUI::itemDragExit(const juce::DragAndDropTarget::SourceDetails&)
+{
+	fileDropMode = false;
+	repaint();
+}
+
+void ChataigneVideoLayerClipManagerUI::itemDropped(const juce::DragAndDropTarget::SourceDetails& d)
+{
+	fileDropMode = false;
+	repaint();
+	auto* sui = dynamic_cast<BaseItemMinimalUI<Module>*>(d.sourceComponent.get());
+	if (sui == nullptr) return;
+	if (auto* in = dynamic_cast<VideoInputModule*>(sui->item)) addModuleClip(in, d.localPosition.x);
+}
+
+ChataigneVideoLayerTimeline::ChataigneVideoLayerTimeline(VideoLayer* layer) :
+	VideoLayerTimeline(layer)
+{
+	cmMUI.reset(new ChataigneVideoLayerClipManagerUI(this, &layer->clipManager));
+	addAndMakeVisible(cmMUI.get());
+	cmMUI->setBounds(getLocalBounds());
+	updateMiniModeUI();
+}
+
 ChataigneVideoLayer::ChataigneVideoLayer(ChataigneSequence* sequence, var params) :
 	VideoLayer(sequence, params),
-	chataigneSequence(sequence)
+	chataigneSequence(sequence),
+	modulePlayer(std::make_unique<VideoInputPlayerEngine>()),
+	moduleOverlapPlayer(std::make_unique<VideoInputPlayerEngine>())
 {
+	modulePlayer->addListener(this);
+	moduleOverlapPlayer->addListener(this);
+
 	if (ModuleManager::getInstanceWithoutCreating() != nullptr)
 		ModuleManager::getInstance()->addBaseManagerListener(this);
 
@@ -174,6 +299,13 @@ void ChataigneVideoLayer::clearItem()
 	// Drop Spout/Syphon surface before unload (hideGL must not run under the
 	// GL thread's long surfacesLock hold — see CompositionRenderer::renderFrame).
 	sharedTextureOutput.reset();
+
+	CompositionRenderer::removePlayer(modulePlayer.get());
+	CompositionRenderer::removePlayer(moduleOverlapPlayer.get());
+	modulePlayer->unload();
+	moduleOverlapPlayer->unload();
+	loadedModuleClip = nullptr;
+	loadedModuleOverlapClip = nullptr;
 
 	VideoLayer::clearItem();
 }
@@ -318,11 +450,71 @@ void ChataigneVideoLayer::updateVideoOutput()
 		static_cast<MPVPlayer*>(overlapPlayer.get())->setNdiRouteId(ndiForPlayer);
 }
 
+bool ChataigneVideoLayer::clipUsesModule(const VideoLayerClip* clip) const
+{
+	auto* cv = dynamic_cast<ChataigneVideoLayerClip*>(const_cast<VideoLayerClip*>(clip));
+	return cv != nullptr && cv->sourceModule != nullptr
+		&& dynamic_cast<VideoInputModule*>(cv->sourceModule->targetContainer.get()) != nullptr;
+}
+
+void ChataigneVideoLayer::syncModulePlayback()
+{
+	auto syncOne = [this](VideoLayerClip* clip, VideoPlayerEngine* engine, WeakReference<VideoLayerClip>& loadedRef)
+	{
+		if (engine == nullptr) return;
+		if (!clipUsesModule(clip))
+		{
+			if (loadedRef != nullptr)
+			{
+				engine->unload();
+				loadedRef = nullptr;
+			}
+			return;
+		}
+
+		auto* mod = dynamic_cast<VideoInputModule*>(static_cast<ChataigneVideoLayerClip*>(clip)->sourceModule->targetContainer.get());
+		if (mod == nullptr)
+		{
+			engine->unload();
+			loadedRef = nullptr;
+			return;
+		}
+
+		if (loadedRef != clip)
+		{
+			static_cast<VideoInputPlayerEngine*>(engine)->setModule(mod);
+			engine->load(engine->getFilePath(), 0.0);
+			loadedRef = clip;
+		}
+
+		if (sequence->isPlaying->boolValue() && enabled->boolValue()) engine->play();
+		else engine->pause();
+	};
+
+	syncOne(currentClip.get(), modulePlayer.get(), loadedModuleClip);
+	syncOne(overlapClip.get(), moduleOverlapPlayer.get(), loadedModuleOverlapClip);
+}
+
 void ChataigneVideoLayer::syncPlaybackState()
 {
 	// Also synchronize targets resolved after loading the project.
 	updateVideoOutput();
 	applyAudioModuleToPlayers();
+	updateCurrentClip();
+
+	syncModulePlayback();
+	if (clipUsesModule(currentClip.get()))
+	{
+		// The playhead is inside a live input block : keep mpv idle.
+		if (loadedClip != nullptr || moviePlayer->isPlaying())
+		{
+			moviePlayer->pause();
+			loadedClip = nullptr;
+			pendingLoadClip = nullptr;
+		}
+		return;
+	}
+
 	VideoLayer::syncPlaybackState();
 	releasePlayersIfEmpty();
 }
@@ -406,7 +598,7 @@ void ChataigneVideoLayer::loadJSONDataInternal(var data)
 
 VideoLayerClip* ChataigneVideoLayer::createVideoClip()
 {
-	VideoLayerClip* clip = new VideoLayerClip();
+	VideoLayerClip* clip = new ChataigneVideoLayerClip();
 	// The clip already has an Opacity parameter. Display it as Alpha without
 	// changing its saved address, so existing projects retain their values.
 	clip->opacity->setCustomShortName("opacity");
@@ -437,5 +629,5 @@ SequenceLayerPanel* ChataigneVideoLayer::getPanel()
 
 SequenceLayerTimeline* ChataigneVideoLayer::getTimelineUI()
 {
-	return new VideoLayerTimeline(this);
+	return new ChataigneVideoLayerTimeline(this);
 }

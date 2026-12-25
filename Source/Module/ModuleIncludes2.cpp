@@ -25,6 +25,11 @@
 #include "modules/video/VideoMonitorOutModule.cpp"
 #include "modules/video/NDIOutModule.cpp"
 #include "modules/video/OMTOutModule.cpp"
+#include "modules/video/VideoInputModule.cpp"
+#include "modules/video/VideoInputPlayerEngine.cpp"
+#include "modules/video/NDIInputModule.cpp"
+#include "modules/video/OMTInputModule.cpp"
+#include "modules/video/VDCModule.cpp"
 
 #include "modules/generic/ChataigneGenericModule.cpp"
 #include "modules/generic/commands/ChataigneLogCommand.cpp"

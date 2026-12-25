@@ -16,6 +16,7 @@
 #include "CompositionRenderer.h"
 
 class VideoLayer;
+class VideoInputModule;
 
 class VideoPreviewPanel :
 	public ShapeShifterContentComponent,
@@ -28,9 +29,11 @@ public:
 	static ShapeShifterContent* create(const String& contentName) { return new VideoPreviewPanel(contentName); }
 
 	juce::WeakReference<ControllableContainer> currentLayer;
+	juce::WeakReference<ControllableContainer> currentInput;
 	CompositionRenderer::CompositionSurface::Ptr surface;
 
 	VideoLayer* getCurrentVideoLayer();
+	VideoInputModule* getSelectedInputModule();
 	void updateCurrentVideoLayer();
 
 	void paint(juce::Graphics& g) override;

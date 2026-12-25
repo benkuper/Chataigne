@@ -143,6 +143,11 @@
 #include "modules/video/VideoMonitorOutModule.h"
 #include "modules/video/NDIOutModule.h"
 #include "modules/video/OMTOutModule.h"
+#include "modules/video/VideoInputModule.h"
+#include "modules/video/VideoInputPlayerEngine.h"
+#include "modules/video/NDIInputModule.h"
+#include "modules/video/OMTInputModule.h"
+#include "modules/video/VDCModule.h"
 
 #include "modules/abletonlink/AbletonLinkModule.h"
 

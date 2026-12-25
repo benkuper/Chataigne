@@ -2326,6 +2326,21 @@
     <ClCompile Include="..\..\Source\Module\modules\video\OMTOutModule.cpp">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\video\VideoInputModule.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\video\VideoInputPlayerEngine.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\video\NDIInputModule.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\video\OMTInputModule.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Module\modules\video\VDCModule.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Module\Module.cpp">
       <Filter>Chataigne\Source\Module</Filter>
     </ClCompile>
@@ -5575,6 +5590,21 @@
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\video\OMTOutModule.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\video\VideoInputModule.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\video\VideoInputPlayerEngine.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\video\NDIInputModule.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\video\OMTInputModule.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Module\modules\video\VDCModule.h">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\video\VideoNetworkRuntime.h">

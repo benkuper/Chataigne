@@ -14,6 +14,7 @@
 
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "VideoPreviewPanel.h"
+#include "Module/modules/video/VideoInputModule.h"
 
 VideoPreviewPanel::VideoPreviewPanel(const String& contentName) :
 	ShapeShifterContentComponent(contentName)
@@ -23,7 +24,7 @@ VideoPreviewPanel::VideoPreviewPanel(const String& contentName) :
 	surface->setWantsKeyboardFocus(false);
 	surface->setInterceptsMouseClicks(false, false);
 
-	startTimerHz(4);
+	startTimerHz(30);
 	updateCurrentVideoLayer();
 }
 
@@ -76,9 +77,47 @@ VideoLayer* VideoPreviewPanel::getCurrentVideoLayer()
 	return nullptr;
 }
 
+VideoInputModule* VideoPreviewPanel::getSelectedInputModule()
+{
+	if (InspectableSelectionManager::mainSelectionManager == nullptr) return nullptr;
+
+	for (auto& wi : InspectableSelectionManager::mainSelectionManager->currentInspectables)
+	{
+		if (wi.wasObjectDeleted() || wi == nullptr) continue;
+		ControllableContainer* c = dynamic_cast<ControllableContainer*>(wi.get());
+		while (c != nullptr)
+		{
+			if (VideoInputModule* in = dynamic_cast<VideoInputModule*>(c)) return in;
+			c = c->parentContainer.get();
+		}
+	}
+	return nullptr;
+}
+
 void VideoPreviewPanel::updateCurrentVideoLayer()
 {
 	if (currentLayer.wasObjectDeleted()) currentLayer = nullptr;
+	if (currentInput.wasObjectDeleted()) currentInput = nullptr;
+
+	//A selected video input module takes over the preview with its live frame
+	if (VideoInputModule* in = getSelectedInputModule())
+	{
+		if (surface != nullptr)
+		{
+			surface->hideGL();
+			surface->setVisible(false);
+		}
+		currentInput = in;
+		repaint();
+		return;
+	}
+
+	if (currentInput != nullptr)
+	{
+		currentInput = nullptr;
+		if (surface != nullptr) surface->setVisible(true);
+		currentLayer = nullptr;
+	}
 
 	VideoLayer* layer = getCurrentVideoLayer();
 
@@ -102,6 +141,21 @@ void VideoPreviewPanel::updateCurrentVideoLayer()
 void VideoPreviewPanel::paint(juce::Graphics& g)
 {
 	g.fillAll(juce::Colour::greyLevel(0.08f));
+
+	if (currentInput.wasObjectDeleted()) return;
+	if (auto* in = dynamic_cast<VideoInputModule*>((ControllableContainer*) currentInput.get()))
+	{
+		juce::Image img = in->getLatestImage();
+		if (img.isValid())
+		{
+			g.drawImageWithin(img, 0, 0, getWidth(), getHeight(), juce::RectanglePlacement::centred | juce::RectanglePlacement::xMid | juce::RectanglePlacement::yMid);
+		}
+		else
+		{
+			g.setColour(juce::Colours::white.withAlpha(0.5f));
+			g.drawText(in->niceName + "\n" + in->status->stringValue(), getLocalBounds(), juce::Justification::centred);
+		}
+	}
 }
 
 void VideoPreviewPanel::resized()
