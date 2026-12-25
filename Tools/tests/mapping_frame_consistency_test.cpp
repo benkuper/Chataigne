@@ -100,6 +100,9 @@ static void retargetMappingWithMultipleOutputs()
     auto* destination = values.addFloatParameter("Destination", "", 0, 0, 1);
     RecordingOSC sender;
     TestMapping mapping;
+    auto& engine = *Engine::mainEngine;
+    engine.addChildControllableContainer(&mapping);
+    const ScopeGuard detachMapping { [&] { engine.removeChildControllableContainer(&mapping); } };
     auto* input = new StandardMappingInput();
     mapping.im.addItem(input, var(), false);
     input->inputTarget->setRootContainer(&values);
@@ -120,8 +123,21 @@ static void retargetMappingWithMultipleOutputs()
     WeakReference<Parameter> oldOutput = oscOutput->outParams[0][0];
     check(oldOutput != nullptr && osc->inputNames.size() == 1, "both outputs start with a scalar mapping input");
 
-    input->inputTarget->setValueFromTarget(color);
+    Script script;
+    script.buildEnvironment();
+    script.setState(Script::SCRIPT_LOADED);
+    const auto outputPath = engine.scriptTargetName + "." + mapping.shortName + "."
+        + mapping.outValuesCC.shortName + "." + oldOutput->shortName;
+    check(script.scriptEngine->evaluate(outputPath) == oldOutput->getScriptObject(),
+        "the loaded script can read the original mapping output");
+
+    std::thread retarget([&] { input->inputTarget->setValueFromTarget(color); });
+    retarget.join();
+    pumpMessages();
     check(oldOutput.wasObjectDeleted(), "retargeting replaces the old output parameter");
+    auto* newOutput = oscOutput->outParams[0][0].get();
+    check(newOutput != nullptr && script.scriptEngine->evaluate(outputPath) == newOutput->getScriptObject(),
+        "the loaded script sees the replacement after a queued retarget");
     check(osc->inputNames.size() == color->getValuesNames().size() && osc->inputNames == generic->inputNames,
         "both commands use the new color component names");
     check(generic->componentOperator->getAllKeys() == osc->inputNames,
@@ -131,6 +147,34 @@ static void retargetMappingWithMultipleOutputs()
     color->setColor(Colours::red);
     check(destination->floatValue() == 1.0f && sender.frames == std::vector<int>{ 1 },
         "both commands receive new values after retargeting");
+}
+
+static void refreshScriptObjectWhileAddingAControl()
+{
+    ControllableContainer values("Script test values");
+    auto* first = values.addFloatParameter("First", "", 1);
+    auto* second = values.addFloatParameter("Second", "", 2);
+
+    struct InsertControl : ScriptTarget::ScriptTargetListener
+    {
+        explicit InsertControl(ControllableContainer& owner) : values(owner) {}
+
+        void scriptObjectUpdated(ScriptTarget*) override
+        {
+            values.addParameter(new FloatParameter("Inserted", "", 3), 0);
+        }
+
+        ControllableContainer& values;
+    } listener(values);
+    first->addScriptTargetListener(&listener);
+
+    const auto object = values.getScriptObject();
+    first->removeScriptTargetListener(&listener);
+    check(values.controllables[0]->shortName == "inserted", "the refresh callback changes the child array");
+    check(object.getProperty(second->shortName, var()) == second->getScriptObject(),
+        "refreshing a script object still visits later controls when a callback inserts a control");
+    check(values.getScriptObject().getProperty("inserted", var()).isObject(),
+        "the insertion invalidates the script object for the next refresh");
 }
 
 static MathFilter* addMath(Mapping& mapping, MathFilter::Operation operation, double value = 0)
@@ -327,6 +371,7 @@ int main()
     LookAndFeel::setDefaultLookAndFeel(&theme);
     try
     {
+        refreshScriptObjectWhileAddingAControl();
         retargetMappingWithMultipleOutputs();
         integerConversion();
         for (bool sendInput : { false, true })
