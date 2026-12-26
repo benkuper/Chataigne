@@ -58,8 +58,10 @@ namespace
 	}
 }
 
-ChataigneVideoLayerClip::ChataigneVideoLayerClip()
+ChataigneVideoLayerClip::ChataigneVideoLayerClip() :
+	vstChain(std::make_shared<VSTChain>())
 {
+	addChildControllableContainer(vstChain.get());
 	sourceModule = addTargetParameter("Input Module",
 		"Optional live video input module (NDI in, OMT in, VDC) to play in this block instead of a file",
 		ModuleManager::getInstance());
@@ -340,6 +342,17 @@ void ChataigneVideoLayer::applyAudioModuleToPlayers()
 		static_cast<MPVPlayer*>(overlapPlayer.get())->setTargetAudioModule(audioModule);
 }
 
+void ChataigneVideoLayer::applyEffectChainsToPlayers()
+{
+	auto getChain = [](VideoLayerClip* clip) -> std::shared_ptr<VSTChain>
+	{
+		if (auto* videoClip = dynamic_cast<ChataigneVideoLayerClip*>(clip)) return videoClip->vstChain;
+		return nullptr;
+	};
+	if (moviePlayer != nullptr) static_cast<MPVPlayer*>(moviePlayer.get())->setEffectChain(getChain(currentClip.get()));
+	if (overlapPlayer != nullptr) static_cast<MPVPlayer*>(overlapPlayer.get())->setEffectChain(getChain(overlapClip.get()));
+}
+
 void ChataigneVideoLayer::audioModuleWillBeDestroyed(AudioModule* module)
 {
 	if (audioModule == module) setAudioModule(nullptr);
@@ -516,6 +529,7 @@ void ChataigneVideoLayer::syncPlaybackState()
 	}
 
 	VideoLayer::syncPlaybackState();
+	applyEffectChainsToPlayers();
 	releasePlayersIfEmpty();
 }
 

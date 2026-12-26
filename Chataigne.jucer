@@ -3,8 +3,8 @@
 <JUCERPROJECT id="QZW0Vv" name="Chataigne" projectType="guiapp" version="1.10.6"
               bundleIdentifier="benkuper.Chataigne" companyName="Ben Kuper"
               companyWebsite="http://benjamin.kuperberg.fr/chataigne" companyEmail="benjamin@kuperberg.fr"
-              defines="VST_LOGGING=0" splashScreenColour="Dark" cppLanguageStandard="17"
-              companyCopyright="Ben Kuper" headerPath="../../Source&#10;../../External/wiiuse&#10;../../External/asio&#10;../../External/asiodriver&#10;../../External/kinect/include&#10;../../External/joycon/include&#10;../../External/servus/include&#10;../../External/dnssd/include&#10;../../External/ois/include&#10;../../External/sdl/include&#10;../../External/hidapi/include&#10;../../External/abletonlink/include&#10;../../External/libusb/include/libusb-1.0&#10;../../External/mosquitto/include&#10;../../External/posistagenet/include&#10;../../External/simpleble/include&#10;../../External/mpv/include"
+              defines="VST_LOGGING=0 JUCE_PLUGINHOST_VST=0 JUCE_PLUGINHOST_VST3=1" splashScreenColour="Dark" cppLanguageStandard="17"
+              companyCopyright="Ben Kuper" headerPath="../../Source&#10;../../External/wiiuse&#10;../../External/asio&#10;../../External/asiodriver&#10;../../External/kinect/include&#10;../../External/joycon/include&#10;../../External/servus/include&#10;../../External/dnssd/include&#10;../../External/ois/include&#10;../../External/sdl/include&#10;../../External/hidapi/include&#10;../../External/abletonlink/include&#10;../../External/libusb/include/libusb-1.0&#10;../../External/mosquitto/include&#10;../../External/posistagenet/include&#10;../../External/simpleble/include&#10;../../External/mpv/include&#10;../../JUCE/modules/juce_audio_processors/format_types/VST3_SDK"
               projectLineFeed="&#10;" jucerFormatVersion="1" compilerFlagSchemes="ObjectiveCArc,ObjectiveCManual">
   <MAINGROUP id="EDDVhd" name="Chataigne">
     <GROUP id="{E61F6705-4C4B-3F04-F742-20CC91F590E4}" name="Resources">
@@ -199,6 +199,16 @@
               file="Source/Common/CommonIncludes.cpp"/>
         <FILE id="Vk4Wrq" name="CommonIncludes.h" compile="0" resource="0"
               file="Source/Common/CommonIncludes.h"/>
+        <GROUP id="vstSourceGroup" name="VST">
+          <FILE id="vstChainCpp" name="VSTChain.cpp" compile="1" resource="0"
+                file="Source/Common/VST/VSTChain.cpp"/>
+          <FILE id="vstChainH" name="VSTChain.h" compile="0" resource="0"
+                file="Source/Common/VST/VSTChain.h"/>
+          <FILE id="vstManagerCpp" name="VSTPluginManager.cpp" compile="1" resource="0"
+                file="Source/Common/VST/VSTPluginManager.cpp"/>
+          <FILE id="vstManagerH" name="VSTPluginManager.h" compile="0" resource="0"
+                file="Source/Common/VST/VSTPluginManager.h"/>
+        </GROUP>
         <GROUP id="{AEA2EA11-5F83-3667-AEAB-0100A58E13D4}" name="ParameterLink">
           <GROUP id="{FCEF77D8-67E9-75D4-5AED-A5132D3F6C5A}" name="ui">
             <FILE id="zV6kqB" name="LinkableParameterEditor.cpp" compile="1" resource="0"

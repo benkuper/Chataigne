@@ -10,6 +10,7 @@
 
 #include "TimeMachine/TimeMachineIncludes.h"
 #include "VideoAudioProcessor.h"
+#include "Common/VST/VSTChain.h"
 #include "MPVPlayer.h"
 #include <limits>
 
@@ -59,7 +60,7 @@ int VideoAudioProcessor::getFramesAvailable()
 	return 0;
 }
 
-void VideoAudioProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& /*midiMessages*/)
+void VideoAudioProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midiMessages)
 {
 	auto localFifo = getFifo();
 	if (localFifo == nullptr || buffer.getNumChannels() == 0)
@@ -80,6 +81,18 @@ void VideoAudioProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& /
 	}
 
 	localFifo->pullData(buffer, buffer.getNumSamples());
+	if (auto chain = getEffectChain())
+	{
+		AudioPlayHead::CurrentPositionInfo position;
+		const double time = player != nullptr ? jmax(0.0, player->getPosition()) : 0.0;
+		position.timeInSeconds = time;
+		position.timeInSamples = (int64) std::llround(time * jmax(0.0, getSampleRate()));
+		position.ppqPosition = time * 2.0;
+		position.ppqPositionOfLastBarStart = std::floor(position.ppqPosition / 4.0) * 4.0;
+		position.isPlaying = player != nullptr && player->isPlaying();
+		position.frameRate = AudioPlayHead::fps30;
+		chain->processBlock(buffer, midiMessages, &position);
+	}
 }
 
 const String VideoAudioProcessor::getName() const
@@ -96,6 +109,24 @@ void VideoAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 	setFifo(std::make_shared<AudioFIFO>(numChannels, fifoFrames));
 	bufferThreshold.store(juce::jmax(samplesPerBlock * 4, (int)(sampleRate * 0.08)), std::memory_order_relaxed);
 	isBuffering.store(true, std::memory_order_release);
+	if (auto chain = getEffectChain()) chain->prepareToPlay(sampleRate, samplesPerBlock);
+}
+
+void VideoAudioProcessor::setEffectChain(std::shared_ptr<VSTChain> chain)
+{
+	{
+		const ScopedLock lock(effectChainLock);
+		if (effectChain == chain) return;
+		effectChain = std::move(chain);
+	}
+	if (getSampleRate() > 0)
+		if (auto currentChain = getEffectChain()) currentChain->prepareToPlay(getSampleRate(), getBlockSize());
+}
+
+std::shared_ptr<VSTChain> VideoAudioProcessor::getEffectChain()
+{
+	const ScopedLock lock(effectChainLock);
+	return effectChain;
 }
 
 void VideoAudioProcessor::releaseResources()

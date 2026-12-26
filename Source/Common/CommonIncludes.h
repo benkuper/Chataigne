@@ -43,6 +43,9 @@ using namespace SimpleBLE;
 
 #include "Zeroconf/ZeroconfManager.h"
 
+#include "VST/VSTChain.h"
+#include "VST/VSTPluginManager.h"
+
 #include "InputSystem/InputSystemManager.h"
 #include "InputSystem/InputDeviceHelpers.h"
 
