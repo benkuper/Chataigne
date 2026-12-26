@@ -2326,6 +2326,12 @@
     <ClCompile Include="..\..\Source\Module\modules\video\OMTOutModule.cpp">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\UI\VisualizerView.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\UI\VisualizerView.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\video\VideoInputModule.cpp">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClCompile>
@@ -5590,6 +5596,12 @@
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\video\OMTOutModule.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\UI\VisualizerView.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\UI\VisualizerView.h">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\video\VideoInputModule.h">

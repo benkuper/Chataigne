@@ -1683,6 +1683,10 @@
                 file="Source/Module/modules/video/OMTOutModule.cpp"/>
           <FILE id="NetVideo3" name="OMTOutModule.h" compile="0" resource="0"
                 file="Source/Module/modules/video/OMTOutModule.h"/>
+          <FILE id="VIsualizer0" name="VisualizerView.cpp" compile="0" resource="0"
+                file="Source/UI/VisualizerView.cpp"/>
+          <FILE id="VIsualizer1" name="VisualizerView.h" compile="0" resource="0"
+                file="Source/UI/VisualizerView.h"/>
           <FILE id="VInp0000" name="VideoInputModule.h" compile="0" resource="0"
                 file="Source/Module/modules/video/VideoInputModule.h"/>
           <FILE id="VInp0001" name="VideoInputModule.cpp" compile="0" resource="0"
