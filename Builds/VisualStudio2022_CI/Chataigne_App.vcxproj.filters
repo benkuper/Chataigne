@@ -203,6 +203,9 @@
     <Filter Include="Chataigne\Source\Common">
       <UniqueIdentifier>{89F7165B-D034-6848-834E-0E1C945C6DFD}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Chataigne\Source\Common\VST">
+      <UniqueIdentifier>{A48D1D77-0D91-4E12-92D6-7A5D84A14965}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Chataigne\Source\CustomVariables\Preset\Morpher\ui">
       <UniqueIdentifier>{C4C8A509-38B6-B57A-BC01-BC622EEF412A}</UniqueIdentifier>
     </Filter>
@@ -1369,6 +1372,12 @@
     <ClCompile Include="..\..\Source\Common\CommonIncludes.cpp">
       <Filter>Chataigne\Source\Common</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Common\VST\VSTChain.cpp">
+      <Filter>Chataigne\Source\Common\VST</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Common\VST\VSTPluginManager.cpp">
+      <Filter>Chataigne\Source\Common\VST</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Common\ParameterLink\ui\LinkableParameterEditor.cpp">
       <Filter>Chataigne\Source\Common\ParameterLink\ui</Filter>
     </ClCompile>
@@ -2324,6 +2333,12 @@
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\video\OMTOutModule.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\UI\VisualizerView.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\UI\VisualizerView.h">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\video\VideoInputModule.cpp">
@@ -4650,6 +4665,12 @@
     <ClInclude Include="..\..\Source\Common\CommonIncludes.h">
       <Filter>Chataigne\Source\Common</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Common\VST\VSTChain.h">
+      <Filter>Chataigne\Source\Common\VST</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Common\VST\VSTPluginManager.h">
+      <Filter>Chataigne\Source\Common\VST</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Common\ParameterLink\ui\LinkableParameterEditor.h">
       <Filter>Chataigne\Source\Common\ParameterLink\ui</Filter>
     </ClInclude>
@@ -5590,6 +5611,12 @@
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\video\OMTOutModule.h">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\UI\VisualizerView.cpp">
+      <Filter>Chataigne\Source\Module\Network video output</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\UI\VisualizerView.h">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Module\modules\video\VideoInputModule.h">

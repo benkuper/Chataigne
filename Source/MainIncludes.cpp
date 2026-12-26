@@ -22,6 +22,7 @@
 #include "UI/AboutWindow.cpp"
 #include "UI/ChataigneAssetManager.cpp"
 #include "UI/WelcomeScreen.cpp"
+#include "UI/VisualizerView.cpp"
 #include "Analytics/MatomoAnalytics.cpp"
 #include "ChataigneEngine.cpp"
 #include "MainComponent.cpp"

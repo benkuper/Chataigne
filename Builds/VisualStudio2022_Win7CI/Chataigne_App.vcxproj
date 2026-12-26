@@ -1074,6 +1074,12 @@
     <ClCompile Include="..\..\Source\Module\modules\video\OMTOutModule.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="..\..\Source\UI\VisualizerView.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\UI\VisualizerView.h">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\video\VideoInputModule.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
@@ -3473,6 +3479,8 @@
     <ClInclude Include="..\..\Source\Module\ui\ModuleUI.h"/>
     <ClInclude Include="..\..\Source\Module\modules\video\NDIOutModule.h"/>
     <ClInclude Include="..\..\Source\Module\modules\video\OMTOutModule.h"/>
+    <ClInclude Include="..\..\Source\UI\VisualizerView.cpp"/>
+    <ClInclude Include="..\..\Source\UI\VisualizerView.h"/>
     <ClInclude Include="..\..\Source\Module\modules\video\VideoInputModule.h"/>
     <ClInclude Include="..\..\Source\Module\modules\video\VideoInputPlayerEngine.h"/>
     <ClInclude Include="..\..\Source\Module\modules\video\NDIInputModule.h"/>

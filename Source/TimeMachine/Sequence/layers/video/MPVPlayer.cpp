@@ -1010,6 +1010,12 @@ void MPVPlayer::setTargetAudioModule(AudioModule* module)
 	refreshAudioBackend();
 }
 
+void MPVPlayer::setEffectChain(std::shared_ptr<VSTChain> chain)
+{
+	const ScopedLock lock(pipeProcessorLock);
+	if (audioProcessor != nullptr) audioProcessor->setEffectChain(std::move(chain));
+}
+
 void MPVPlayer::setNdiRouteId(uint64_t id)
 {
 	if (ndiRouteId.exchange(id, std::memory_order_relaxed) == id) return;

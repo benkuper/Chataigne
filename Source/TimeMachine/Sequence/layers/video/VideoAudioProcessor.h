@@ -48,6 +48,7 @@ private:
 };
 
 class MPVPlayer;
+class VSTChain;
 
 class VideoAudioProcessor :
 	public AudioProcessor
@@ -86,8 +87,13 @@ public:
 	void changeProgramName(int index, const String& newName) override {}
 	void prepareToPlay(double sampleRate, int samplesPerBlock) override;
 	void releaseResources() override;
+	void setEffectChain(std::shared_ptr<VSTChain> chain);
 
 private:
+	CriticalSection effectChainLock;
+	std::shared_ptr<VSTChain> effectChain;
+	std::shared_ptr<VSTChain> getEffectChain();
+
 	// shared_ptr swap keeps the pipe thread / audio callback safe when
 	// AudioModule::updateAudioSetup calls prepareToPlay (e.g. buffer 512→1024).
 	mutable juce::CriticalSection fifoPointerLock;

@@ -120,6 +120,7 @@ void MainContentComponent::init()
 
 	ShapeShifterFactory::getInstance()->defs.add(new ShapeShifterDefinition("Preview Video", &VideoPreviewPanel::create));
 	ShapeShifterFactory::getInstance()->defs.add(new ShapeShifterDefinition("Composition Video", &CompositionVideoPanel::create));
+	ShapeShifterFactory::getInstance()->defs.add(new ShapeShifterDefinition("Visualizer", &VisualizerView::create));
 
 	OrganicMainContentComponent::init();
 
