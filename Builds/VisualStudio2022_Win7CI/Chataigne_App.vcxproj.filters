@@ -2329,15 +2329,6 @@
     <ClCompile Include="..\..\Source\UI\VisualizerView.cpp">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\Source\UI\VisualizerView.h">
-      <Filter>Chataigne\Source\Module\Network video output</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\Source\UI\VisualizerView.cpp">
-      <Filter>Chataigne\Source\Module\Network video output</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\Source\UI\VisualizerView.h">
-      <Filter>Chataigne\Source\Module\Network video output</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\Source\Module\modules\video\VideoInputModule.cpp">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClCompile>
@@ -5604,15 +5595,6 @@
     <ClInclude Include="..\..\Source\Module\modules\video\OMTOutModule.h">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\Source\UI\VisualizerView.cpp">
-      <Filter>Chataigne\Source\Module\Network video output</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\Source\UI\VisualizerView.h">
-      <Filter>Chataigne\Source\Module\Network video output</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\Source\UI\VisualizerView.cpp">
-      <Filter>Chataigne\Source\Module\Network video output</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\Source\UI\VisualizerView.h">
       <Filter>Chataigne\Source\Module\Network video output</Filter>
     </ClInclude>
@@ -6252,7 +6234,7 @@
     <ClInclude Include="..\..\JUCE\modules\juce_core\zip\juce_ZipFile.h">
       <Filter>JUCE Modules\juce_core\zip</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\JUCE\modules\juce_core\juce_core.h">
+    <ClInclude Include="..\..\JUCE\modules\juce_core\juce_core.h">
       <Filter>JUCE Modules\juce_core</Filter>
     </ClInclude>
     <ClInclude Include="..\..\JUCE\modules\juce_cryptography\encryption\juce_BlowFish.h">
@@ -6273,7 +6255,7 @@
     <ClInclude Include="..\..\JUCE\modules\juce_cryptography\hashing\juce_Whirlpool.h">
       <Filter>JUCE Modules\juce_cryptography\hashing</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\JUCE\modules\juce_cryptography\juce_cryptography.h">
+    <ClInclude Include="..\..\JUCE\modules\juce_cryptography\juce_cryptography.h">
       <Filter>JUCE Modules\juce_cryptography</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Modules\juce_dmx\device\sacn\e131.h">
@@ -6924,7 +6906,7 @@
     <ClInclude Include="..\..\JUCE\modules\juce_gui_basics\windows\juce_WindowUtils.h">
       <Filter>JUCE Modules\juce_gui_basics\windows</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\JUCE\modules\juce_gui_basics\juce_gui_basics.h">
+    <ClInclude Include="..\..\JUCE\modules\juce_gui_basics\juce_gui_basics.h">
       <Filter>JUCE Modules\juce_gui_basics</Filter>
     </ClInclude>
     <ClInclude Include="..\..\JUCE\modules\juce_gui_extra\code_editor\juce_CodeDocument.h">
@@ -7008,7 +6990,7 @@
     <ClInclude Include="..\..\JUCE\modules\juce_gui_extra\native\juce_NSViewFrameWatcher_mac.h">
       <Filter>JUCE Modules\juce_gui_extra\native</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\JUCE\modules\juce_gui_extra\juce_gui_extra.h">
+    <ClInclude Include="..\..\JUCE\modules\juce_gui_extra\juce_gui_extra.h">
       <Filter>JUCE Modules\juce_gui_extra</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Modules\juce_organicui\app\CrashHandler.h">
@@ -7692,7 +7674,7 @@
     <ClInclude Include="..\..\JUCE\modules\juce_osc\osc\juce_OSCTypes.h">
       <Filter>JUCE Modules\juce_osc\osc</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\JUCE\modules\juce_osc\juce_osc.h">
+    <ClInclude Include="..\..\JUCE\modules\juce_osc\juce_osc.h">
       <Filter>JUCE Modules\juce_osc</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Modules\juce_serial\lib\cobs\cobs.h">
@@ -10806,7 +10788,7 @@
     <ClInclude Include="..\..\JUCE\modules\juce_video\playback\juce_VideoComponent.h">
       <Filter>JUCE Modules\juce_video\playback</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\JUCE\modules\juce_video\juce_video.h">
+    <ClInclude Include="..\..\JUCE\modules\juce_video\juce_video.h">
       <Filter>JUCE Modules\juce_video</Filter>
     </ClInclude>
     <ClInclude Include="..\..\JuceLibraryCode\AppConfig.h">
@@ -10911,6 +10893,15 @@
       <Filter>Chataigne\Resources\Modules</Filter>
     </None>
     <None Include="..\..\Resources\Modules\OMT out.png">
+      <Filter>Chataigne\Resources\Modules</Filter>
+    </None>
+    <None Include="..\..\Resources\Modules\NDI in.png">
+      <Filter>Chataigne\Resources\Modules</Filter>
+    </None>
+    <None Include="..\..\Resources\Modules\OMT in.png">
+      <Filter>Chataigne\Resources\Modules</Filter>
+    </None>
+    <None Include="..\..\Resources\Modules\Video Device.png">
       <Filter>Chataigne\Resources\Modules</Filter>
     </None>
     <None Include="..\..\Resources\Modules\OS.png">

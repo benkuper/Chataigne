@@ -101,6 +101,15 @@ namespace BinaryData
     extern const char*   OMT_out_png;
     const int            OMT_out_pngSize = 483;
 
+    extern const char*   NDI_in_png;
+    const int            NDI_in_pngSize = 438;
+
+    extern const char*   OMT_in_png;
+    const int            OMT_in_pngSize = 483;
+
+    extern const char*   Video_Device_png;
+    const int            Video_Device_pngSize = 415;
+
     extern const char*   OS_png;
     const int            OS_pngSize = 1669;
 
@@ -261,16 +270,7 @@ namespace BinaryData
     const int            tray_icon_pngSize = 3363;
 
     // Number of elements in the namedResourceList and originalFileNames arrays.
-    const int namedResourceListSize = 84;
-
-    extern const char*   NDI_in_png;
-    const int            NDI_in_pngSize = 438;
-
-    extern const char*   OMT_in_png;
-    const int            OMT_in_pngSize = 483;
-
-    extern const char*   Video_Device_png;
-    const int            Video_Device_pngSize = 415;
+    const int namedResourceListSize = 87;
 
     // Points to the start of a list of resource names.
     extern const char* namedResourceList[];
