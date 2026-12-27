@@ -53,6 +53,21 @@ jobs:
       - name: Build
         run:  msbuild "Builds/${{ matrix.buildFolder }}/${{ env.ProjectName }}.sln" /p:PreferredToolArchitecture=x64 /m /verbosity:normal /p:Configuration=${{ steps.set_variables.outputs.config }}
 
+      - name: Sign EXE
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\Binaries\CI\App\${{ env.ProjectName }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
       - name: Preserve Windows symbols
         if: matrix.arch == 'win-x64'
         id: windows_symbols
@@ -173,6 +188,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
           echo "pkg-name=$PKGNAME.exe" | Out-File -FilePath $Env:GITHUB_OUTPUT -Encoding utf8 -Append
         working-directory: ./Binaries/CI/App
+
+      - name: Sign Installer
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\Binaries\CI\App\${{ steps.create_package.outputs.pkg-name }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
 
       - name: Upload
         uses: ./.github/actions/upload
@@ -328,6 +358,41 @@ jobs:
           VIDEO_ARCH: ${{ matrix.arch }}
         run: bash Tools/tests/run_video_network_output_test.sh
 
+      - name: Sign App
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERT }}
+          P12_PASSWORD: ${{ secrets.KC_PASS }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $RUNNER_TEMP/build_certificate.p12
+          security create-keychain -p "" $KEYCHAIN_PATH
+          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
+          security unlock-keychain -p "" $KEYCHAIN_PATH
+          security import $RUNNER_TEMP/build_certificate.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+          security set-key-partition-list -S apple-tool:,apple: -k "" $KEYCHAIN_PATH
+          security list-keychain -d user -s $KEYCHAIN_PATH
+
+          ENT=$RUNNER_TEMP/App.entitlements
+          cat > $ENT <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>com.apple.security.cs.allow-jit</key><true/>
+            <key>com.apple.security.cs.disable-library-validation</key><true/>
+            <key>com.apple.security.device.audio-input</key><true/>
+          </dict></plist>
+          EOF
+
+          APP="Release/${{ env.ProjectName }}.app"
+          IDENTITY="Developer ID Application"
+          find "$APP/Contents/Frameworks" -maxdepth 1 -name "*.dylib" -exec codesign --force --options runtime --timestamp --sign "$IDENTITY" {} \;
+          find "$APP/Contents/Frameworks" -maxdepth 1 -name "*.framework" -exec codesign --force --options runtime --timestamp --sign "$IDENTITY" {} \;
+          codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP/Contents/MacOS/chataigne-mcp-bridge"
+          codesign --force --options runtime --timestamp --entitlements "$ENT" --sign "$IDENTITY" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
       - name: Create Package
         id: create_package
         run:  |
@@ -335,6 +400,21 @@ jobs:
           PKGNAME=${{ env.ProjectName }}-${{ steps.set_variables.outputs.suffix }}.pkg
           mv ${{ env.ProjectName }}.pkg $PKGNAME
           echo "pkg-name=$PKGNAME" >> $GITHUB_OUTPUT
+        working-directory: ./Package
+
+      - name: Sign and Notarize Package
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          PKG=${{ steps.create_package.outputs.pkg-name }}
+          productsign --timestamp --sign "Developer ID Installer" "$PKG" "signed-$PKG"
+          mv "signed-$PKG" "$PKG"
+          xcrun notarytool submit "$PKG" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$TEAM_ID" --wait
+          xcrun stapler staple "$PKG"
         working-directory: ./Package
 
       - name: Upload
