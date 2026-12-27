@@ -15,6 +15,7 @@
 #include "UI/AboutWindow.h"
 #include "UI/ChataigneAssetManager.h"
 #include "UI/WelcomeScreen.h"
+#include "UI/VisualizerView.h"
 #include "Analytics/MatomoAnalytics.h"
 #include "ChataigneEngine.h"
 #include "MainComponent.h"
