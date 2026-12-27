@@ -194,6 +194,7 @@ public:
 	std::atomic<int> pcmSampleRate { 48000 };
 
 	void setTargetAudioModule(AudioModule* module);
+	void setEffectChain(std::shared_ptr<VSTChain> chain);
 	void detachFromAudioModule();
 	void setNdiRouteId(uint64_t id);
 	void tearDownAudioGraph();

@@ -16,6 +16,7 @@
 class ChataigneSequence;
 class ChataigneVideoLayer;
 class VideoInputModule;
+class VSTChain;
 namespace CompositionRenderer { class SharedTextureOutput; }
 
 class ChataigneVideoLayerClip :
@@ -27,6 +28,7 @@ public:
 
 	// Optional live video input module instead of a file on disk
 	TargetParameter* sourceModule = nullptr;
+	std::shared_ptr<VSTChain> vstChain;
 
 	void onContainerParameterChangedInternal(Parameter* p) override;
 
@@ -91,6 +93,7 @@ public:
 	AudioModule* audioModule = nullptr;
 	void setAudioModule(AudioModule* newModule);
 	void applyAudioModuleToPlayers();
+	void applyEffectChainsToPlayers();
 
 	BoolParameter* spoutOutput;
 	StringParameter* spoutName;
